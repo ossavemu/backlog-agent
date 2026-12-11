@@ -31,5 +31,9 @@ kotlin {
             implementation(libs.compose.material3)
             implementation(libs.compose.material.icons.core)
         }
+        androidMain.dependencies {
+            // The system photo picker (no storage permission needed).
+            implementation(libs.androidx.activity.compose)
+        }
     }
 }

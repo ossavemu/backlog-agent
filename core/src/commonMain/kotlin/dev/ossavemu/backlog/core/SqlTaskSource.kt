@@ -19,6 +19,8 @@ class SqlTaskSource(
     override val kind: SourceKind,
     private val io: CoroutineDispatcher,
     seed: List<NewTask> = emptyList(),
+    /** Compiles photos before they are stored; null leaves this database without photos. */
+    private val compiler: ImageCompiler? = null,
 ) : TaskSource {
 
     init {
@@ -29,13 +31,68 @@ class SqlTaskSource(
     }
 
     override suspend fun list(): List<TaskItem> = withContext(io) {
-        db.taskQueries.selectAll().executeAsList().map { it.toItem() }
+        val byTask = db.taskQueries.attachmentsMeta().executeAsList().groupBy({ it.task_id }) {
+            TaskAttachment(
+                id = it.id, filename = it.filename, mimeType = it.mime, size = it.size,
+                url = dbImageUrl(kind, it.id), thumbnailUrl = dbImageUrl(kind, it.id, thumb = true),
+                width = it.width.toInt(), height = it.height.toInt(),
+            )
+        }
+        db.taskQueries.selectAll().executeAsList().map { it.toItem(byTask[it.id].orEmpty()) }
+    }
+
+    override val acceptsPhotos get() = compiler != null
+
+    override suspend fun attach(taskId: String, upload: ImageUpload): TaskAttachment {
+        val c = compiler ?: throw TaskSourceException("${kind.label} no guarda fotos")
+        if (upload.bytes.size > ImageSpec.MAX_UPLOAD_BYTES) throw TaskSourceException("La foto pesa más de 25 MB")
+        withContext(io) { db.taskQueries.selectById(taskId).executeAsOneOrNull() } ?: throw TaskSourceException("No existe la tarea $taskId")
+        val img = c.compile(upload)
+        return withContext(io) {
+            val id = newTaskId()
+            db.transaction {
+                db.taskQueries.attachmentInsert(
+                    id, taskId, img.filename, img.mime, img.width.toLong(), img.height.toLong(), img.data.size.toLong(),
+                    img.data, img.thumb, img.thumbMime, now(),
+                )
+                db.taskQueries.touch(now(), taskId)
+            }
+            TaskAttachment(
+                id = id, filename = img.filename, mimeType = img.mime, size = img.data.size.toLong(),
+                url = dbImageUrl(kind, id), thumbnailUrl = dbImageUrl(kind, id, thumb = true), width = img.width, height = img.height,
+            )
+        }
+    }
+
+    override suspend fun detach(taskId: String, attachmentId: String) = withContext(io) {
+        db.transaction {
+            db.taskQueries.attachmentDelete(attachmentId, taskId)
+            db.taskQueries.touch(now(), taskId)
+        }
+    }
+
+    override suspend fun image(attachmentId: String, thumb: Boolean): ImageBytes = withContext(io) {
+        if (thumb) {
+            db.taskQueries.attachmentThumb(attachmentId).executeAsOneOrNull()?.let { ImageBytes(it.thumb_mime, it.thumb) }
+        } else {
+            db.taskQueries.attachmentData(attachmentId).executeAsOneOrNull()?.let { ImageBytes(it.mime, it.data_) }
+        } ?: throw TaskSourceException("No existe la foto $attachmentId")
     }
 
     override suspend fun create(task: NewTask): TaskItem = withContext(io) {
         val title = task.title.trim()
         if (title.isEmpty()) throw TaskSourceException("El título no puede estar vacío")
         insert(task.copy(title = title))
+    }
+
+    /** Creates with a fixed id; returns the existing task if that id is already there (idempotent). */
+    suspend fun createWithId(id: String, task: NewTask): TaskItem = withContext(io) {
+        val title = task.title.trim()
+        if (title.isEmpty()) throw TaskSourceException("El título no puede estar vacío")
+        db.taskQueries.selectById(id).executeAsOneOrNull()?.toItem() ?: run {
+            db.taskQueries.insert(id, title, task.description, LOCAL_STATUSES.first(), now())
+            db.taskQueries.selectById(id).executeAsOne().toItem()
+        }
     }
 
     override suspend fun statuses(id: String): List<String> = LOCAL_STATUSES
@@ -51,24 +108,28 @@ class SqlTaskSource(
         db.transaction {
             db.taskQueries.selectById(id).executeAsOneOrNull()
                 ?: throw TaskSourceException("No existe la tarea $id")
+            db.taskQueries.attachmentDeleteForTask(id)
             db.taskQueries.deleteById(id)
         }
     }
 
     private fun insert(task: NewTask): TaskItem {
-        val id = Uuid.random().toString()
+        val id = newTaskId()
         db.taskQueries.insert(id, task.title, task.description, LOCAL_STATUSES.first(), now())
         return db.taskQueries.selectById(id).executeAsOne().toItem()
     }
 
     private fun now(): Long = Clock.System.now().toEpochMilliseconds()
 
-    private fun Task.toItem() = TaskItem(
+    private fun Task.toItem(attachments: List<TaskAttachment> = emptyList()) = TaskItem(
         id = id,
         title = title,
         description = description,
         status = status,
         source = kind,
         updatedAt = updated_at,
+        attachments = attachments,
     )
 }
+
+fun newTaskId(): String = Uuid.random().toString()

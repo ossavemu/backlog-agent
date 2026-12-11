@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="512" height="512">
+<!-- Backlog app icon: a cute camel crossing the dunes. Source for the Android launcher vectors. -->
+<path fill="#FFE6D5" d="M0,0 h108 v108 h-108 Z"/>
+<path fill="#FFCB7D" d="M23,31 a8,8 0 1,0 16,0 a8,8 0 1,0 -16,0 Z"/>
+<path fill="#F2BE88" d="M0,84 C20,74 40,76 60,84 C76,90 94,84 108,78 V108 H0 Z"/>
+<path fill="#F8CFA0" d="M0,90 C24,82 48,86 70,92 C86,96 98,92 108,88 V108 H0 Z"/>
+<g transform="translate(-4 2) translate(54 54) scale(0.86) translate(-54 -54)">
+<path fill="#C48B54" d="M44,64 h0 a3,3 0 0,1 3,3 v9 a3,3 0 0,1 -3,3 h0 a3,3 0 0,1 -3,-3 v-9 a3,3 0 0,1 3,-3 Z"/>
+<path fill="#C48B54" d="M63,64 h0 a3,3 0 0,1 3,3 v9 a3,3 0 0,1 -3,3 h0 a3,3 0 0,1 -3,-3 v-9 a3,3 0 0,1 3,-3 Z"/>
+<path fill="none" stroke="#C48B54" stroke-width="2.6" stroke-linecap="round" d="M30,59 q-4,3 -3,8"/>
+<path fill="#D9A46C" d="M38,50 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0 Z"/>
+<path fill="#D9A46C" d="M52,50 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0 Z"/>
+<path fill="#D9A46C" d="M31,60 a22,11 0 1,0 44,0 a22,11 0 1,0 -44,0 Z"/>
+<path fill="#D9A46C" d="M38.2,64 h0.1 a3.2,3.2 0 0,1 3.2,3.2 v9.6 a3.2,3.2 0 0,1 -3.2,3.2 h-0.1 a3.2,3.2 0 0,1 -3.2,-3.2 v-9.6 a3.2,3.2 0 0,1 3.2,-3.2 Z"/>
+<path fill="#D9A46C" d="M57.2,64 h0.1 a3.2,3.2 0 0,1 3.2,3.2 v9.6 a3.2,3.2 0 0,1 -3.2,3.2 h-0.1 a3.2,3.2 0 0,1 -3.2,-3.2 v-9.6 a3.2,3.2 0 0,1 3.2,-3.2 Z"/>
+<path fill="none" stroke="#D9A46C" stroke-width="10" stroke-linecap="round" d="M70,58 C74,52 74,44 74,38"/>
+<path fill="#D9A46C" d="M66.8,29 a3.2,4.2 0 1,0 6.4,0 a3.2,4.2 0 1,0 -6.4,0 Z"/>
+<path fill="#D9A46C" d="M66.5,34.5 a10.5,9.2 0 1,0 21,0 a10.5,9.2 0 1,0 -21,0 Z"/>
+<path fill="#F0CFA4" d="M77.5,39.5 a6,5 0 1,0 12,0 a6,5 0 1,0 -12,0 Z"/>
+<path fill="#3B2A1F" d="M73.4,32 a2.1,2.4 0 1,0 4.2,0 a2.1,2.4 0 1,0 -4.2,0 Z"/>
+<path fill="#FFFFFF" d="M75.45,31.1 a0.75,0.75 0 1,0 1.5,0 a0.75,0.75 0 1,0 -1.5,0 Z"/>
+<path fill="#F59E9E" d="M75.2,37.4 a2.4,1.4 0 1,0 4.8,0 a2.4,1.4 0 1,0 -4.8,0 Z"/>
+<path fill="#3B2A1F" d="M85.15,38.4 a0.85,0.65 0 1,0 1.7,0 a0.85,0.65 0 1,0 -1.7,0 Z"/>
+<path fill="none" stroke="#3B2A1F" stroke-width="0.9" stroke-linecap="round" d="M82,42.2 q1.9,1.5 3.8,0"/>
+</g>
+</svg>

@@ -3,6 +3,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.kotlinJvm)
     alias(libs.plugins.kotlinxSerialization)
+    alias(libs.plugins.sqldelight)
     application
 }
 
@@ -27,10 +28,29 @@ dependencies {
     implementation(libs.ktor.server.content.negotiation)
     implementation(libs.ktor.server.status.pages)
     implementation(libs.slf4j.simple)
+    // Photo compiling: EXIF orientation, and readers for WebP and CMYK/odd JPEGs beyond the JDK's.
+    implementation(libs.metadata.extractor)
+    implementation(libs.twelvemonkeys.imageio.jpeg)
+    implementation(libs.twelvemonkeys.imageio.webp)
 
     testImplementation(libs.ktor.server.test.host)
     testImplementation(libs.kotlin.test)
     testImplementation(libs.ktor.client.content.negotiation)
+}
+
+sqldelight {
+    databases {
+        create("HubDb") {
+            packageName.set("dev.ossavemu.backlog.hub")
+        }
+    }
+}
+
+kotlin {
+    sourceSets.all {
+        languageSettings.optIn("kotlin.time.ExperimentalTime")
+        languageSettings.optIn("kotlin.uuid.ExperimentalUuidApi")
+    }
 }
 
 tasks.named<JavaExec>("run") {

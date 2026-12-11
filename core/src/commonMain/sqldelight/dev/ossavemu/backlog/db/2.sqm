@@ -1,0 +1,19 @@
+-- v2 -> v3: sent mail (kept on the phone, synced to the hub) and the contacts it taught.
+CREATE TABLE mail_log (
+    id TEXT NOT NULL PRIMARY KEY,
+    at INTEGER NOT NULL,
+    from_addr TEXT NOT NULL,
+    -- JSON arrays of addresses.
+    to_addrs TEXT NOT NULL,
+    cc_addrs TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    body TEXT NOT NULL,
+    -- When the hub confirmed it; null while it waits for the Mac.
+    synced_at INTEGER
+);
+
+CREATE TABLE mail_contact (
+    email TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    last_used INTEGER NOT NULL
+);

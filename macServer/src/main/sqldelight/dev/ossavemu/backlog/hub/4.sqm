@@ -1,0 +1,12 @@
+-- v4 -> v5: the phone's photos, mirrored so agents on the Mac can look at them.
+CREATE TABLE phone_photo (
+    id TEXT NOT NULL PRIMARY KEY,
+    task_id TEXT NOT NULL,
+    filename TEXT NOT NULL,
+    mime TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    width INTEGER,
+    height INTEGER,
+    data BLOB
+);
+CREATE INDEX phone_photo_task ON phone_photo(task_id);

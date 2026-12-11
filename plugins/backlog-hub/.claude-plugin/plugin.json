@@ -1,0 +1,7 @@
+{
+  "name": "backlog-hub",
+  "version": "0.1.0",
+  "description": "Talk to the backlog-agent hub (Jira, Mac and phone task sources) and report progress so it reaches the Backlog app as a notification.",
+  "author": { "name": "ossavemu" },
+  "repository": "https://github.com/ossavemu/backlog-agent"
+}

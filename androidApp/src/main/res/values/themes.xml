@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Light gray window behind Compose, matching the app in any system theme. -->
+    <style name="Theme.Backlog" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/silver</item>
+        <item name="android:colorBackground">@color/silver</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+    <color name="silver">#FFE8E8ED</color>
+</resources>

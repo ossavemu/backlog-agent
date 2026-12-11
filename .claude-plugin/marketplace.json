@@ -1,0 +1,14 @@
+{
+  "name": "backlog-agent",
+  "owner": { "name": "ossavemu" },
+  "metadata": {
+    "description": "Claude Code plugins for the backlog-agent hub: work tasks from Jira, a Mac and a phone, and report progress to the phone."
+  },
+  "plugins": [
+    {
+      "name": "backlog-hub",
+      "source": "./plugins/backlog-hub",
+      "description": "Talk to the backlog-agent hub and report progress so it reaches the Backlog app as a notification."
+    }
+  ]
+}

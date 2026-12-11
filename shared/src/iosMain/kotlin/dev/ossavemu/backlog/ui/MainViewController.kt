@@ -23,4 +23,5 @@ private val container by lazy {
 }
 
 @Suppress("FunctionName", "unused") // Called from Swift as MainViewControllerKt.MainViewController()
-fun MainViewController(): UIViewController = ComposeUIViewController { App(container) }
+// iOS polls while the app is open; background refresh and notifications come with the iOS build.
+fun MainViewController(): UIViewController = ComposeUIViewController { App(container) }.also { container.onForeground() }

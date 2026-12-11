@@ -1,0 +1,40 @@
+-- Sent mail, written on the phone first and synced to the hub when the Mac is reachable.
+CREATE TABLE mail_log (
+    id TEXT NOT NULL PRIMARY KEY,
+    at INTEGER NOT NULL,
+    from_addr TEXT NOT NULL,
+    -- JSON arrays of addresses.
+    to_addrs TEXT NOT NULL,
+    cc_addrs TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    body TEXT NOT NULL,
+    -- When the hub confirmed it; null while it waits for the Mac.
+    synced_at INTEGER
+);
+
+CREATE TABLE mail_contact (
+    email TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    last_used INTEGER NOT NULL
+);
+
+mailInsert:
+INSERT OR IGNORE INTO mail_log(id, at, from_addr, to_addrs, cc_addrs, subject, body) VALUES (?, ?, ?, ?, ?, ?, ?);
+
+mailRecent:
+SELECT * FROM mail_log ORDER BY at DESC LIMIT ?;
+
+mailUnsynced:
+SELECT * FROM mail_log WHERE synced_at IS NULL ORDER BY at LIMIT 50;
+
+mailMarkSynced:
+UPDATE mail_log SET synced_at = ? WHERE id IN ?;
+
+contactUpsert:
+INSERT OR REPLACE INTO mail_contact(email, name, last_used) VALUES (?, ?, ?);
+
+contactByEmail:
+SELECT * FROM mail_contact WHERE email = ?;
+
+contactAll:
+SELECT * FROM mail_contact ORDER BY last_used DESC LIMIT 200;

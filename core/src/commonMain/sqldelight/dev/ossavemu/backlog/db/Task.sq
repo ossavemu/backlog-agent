@@ -23,3 +23,42 @@ DELETE FROM task WHERE id = ?;
 
 updateStatus:
 UPDATE task SET status = ?, updated_at = ? WHERE id = ?;
+
+CREATE TABLE attachment (
+    id TEXT NOT NULL PRIMARY KEY,
+    task_id TEXT NOT NULL,
+    filename TEXT NOT NULL,
+    -- The compiled image: JPEG for photos, PNG when it has transparency.
+    mime TEXT NOT NULL,
+    width INTEGER NOT NULL,
+    height INTEGER NOT NULL,
+    size INTEGER NOT NULL,
+    data BLOB NOT NULL,
+    thumb BLOB NOT NULL,
+    thumb_mime TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+
+CREATE INDEX attachment_task ON attachment(task_id);
+
+attachmentsMeta:
+SELECT id, task_id, filename, mime, width, height, size, created_at FROM attachment ORDER BY created_at;
+
+attachmentData:
+SELECT data, mime FROM attachment WHERE id = ?;
+
+attachmentThumb:
+SELECT thumb, thumb_mime FROM attachment WHERE id = ?;
+
+attachmentInsert:
+INSERT INTO attachment(id, task_id, filename, mime, width, height, size, data, thumb, thumb_mime, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+attachmentDelete:
+DELETE FROM attachment WHERE id = ? AND task_id = ?;
+
+attachmentDeleteForTask:
+DELETE FROM attachment WHERE task_id = ?;
+
+touch:
+UPDATE task SET updated_at = ? WHERE id = ?;

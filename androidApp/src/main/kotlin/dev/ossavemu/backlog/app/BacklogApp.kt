@@ -8,6 +8,8 @@ import dev.ossavemu.backlog.ui.AppSettings
 import dev.ossavemu.backlog.ui.BacklogContainer
 
 class BacklogApp : Application() {
+    val alarmScheduler by lazy { AlarmScheduler(this) }
+
     val container by lazy {
         BacklogContainer(
             driver = AndroidSqliteDriver(TaskDb.Schema, this, "phone-tasks.db"),
@@ -22,6 +24,16 @@ class BacklogApp : Application() {
                 macUrl = BuildConfig.MAC_SERVER_URL,
                 macToken = BuildConfig.MAC_SERVER_TOKEN,
             ),
-        )
+        ).also { c ->
+            val notifier = ReportNotifier(this).apply { ensureChannel() }
+            c.notifier = notifier::post
+            AlarmNotifier(this).ensureChannels()
+            c.alarmHost = alarmScheduler
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        ReportWorker.schedule(this)
     }
 }

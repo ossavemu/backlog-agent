@@ -1,6 +1,8 @@
 package dev.ossavemu.backlog.core
 
 import io.ktor.client.HttpClient
+import io.ktor.client.engine.HttpClientEngineConfig
+import io.ktor.client.engine.HttpClientEngineFactory
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.statement.HttpResponse
@@ -15,9 +17,9 @@ val AppJson = Json {
 }
 
 /** Platform HTTP engine: OkHttp on Android and JVM, Darwin on iOS. */
-expect fun platformHttpClient(config: io.ktor.client.HttpClientConfig<*>.() -> Unit): HttpClient
+expect val platformEngine: HttpClientEngineFactory<HttpClientEngineConfig>
 
-fun newHttpClient(): HttpClient = platformHttpClient {
+fun newHttpClient(): HttpClient = HttpClient(platformEngine) {
     expectSuccess = false
     install(ContentNegotiation) { json(AppJson) }
     install(HttpTimeout) {

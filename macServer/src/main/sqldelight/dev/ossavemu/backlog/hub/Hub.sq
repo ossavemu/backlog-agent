@@ -1,0 +1,233 @@
+-- Hub-only state, kept in its own SQLite file next to the Mac task database.
+
+-- Last snapshot the phone uploaded, plus the effect of commands still in the queue.
+CREATE TABLE phone_mirror (
+    id TEXT NOT NULL PRIMARY KEY,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+-- Changes requested for the phone; applied by the phone on its next sync.
+CREATE TABLE phone_command (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at INTEGER NOT NULL,
+    type TEXT NOT NULL,
+    task_id TEXT NOT NULL,
+    title TEXT,
+    description TEXT,
+    status TEXT,
+    requested_by TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'pending',
+    error TEXT,
+    done_at INTEGER
+);
+
+CREATE TABLE hub_state (
+    key TEXT NOT NULL PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+mirrorAll:
+SELECT * FROM phone_mirror ORDER BY updated_at DESC;
+
+mirrorById:
+SELECT * FROM phone_mirror WHERE id = ?;
+
+mirrorUpsert:
+INSERT OR REPLACE INTO phone_mirror(id, title, description, status, updated_at) VALUES (?, ?, ?, ?, ?);
+
+mirrorDelete:
+DELETE FROM phone_mirror WHERE id = ?;
+
+mirrorClear:
+DELETE FROM phone_mirror;
+
+mirrorCount:
+SELECT count(*) FROM phone_mirror;
+
+enqueue:
+INSERT INTO phone_command(created_at, type, task_id, title, description, status, requested_by)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+pending:
+SELECT * FROM phone_command WHERE state = 'pending' ORDER BY id;
+
+pendingCount:
+SELECT count(*) FROM phone_command WHERE state = 'pending';
+
+complete:
+UPDATE phone_command SET state = ?, error = ?, done_at = ? WHERE id = ? AND state = 'pending';
+
+stateGet:
+SELECT value FROM hub_state WHERE key = ?;
+
+stateSet:
+INSERT OR REPLACE INTO hub_state(key, value) VALUES (?, ?);
+
+-- Progress reports written by agents (Claude) while they work; the phone polls and notifies.
+CREATE TABLE report (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at INTEGER NOT NULL,
+    author TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    source TEXT,
+    task_id TEXT
+);
+
+reportInsert:
+INSERT INTO report(at, author, kind, title, body, source, task_id) VALUES (?, ?, ?, ?, ?, ?, ?);
+
+reportLastId:
+SELECT last_insert_rowid();
+
+reportById:
+SELECT * FROM report WHERE id = ?;
+
+reportsAfter:
+SELECT * FROM report WHERE id > ? ORDER BY id DESC LIMIT ?;
+
+-- Crons that live in the remote Claude session. Deletes are soft until the session acknowledges them.
+CREATE TABLE routine (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    schedule TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    enabled INTEGER NOT NULL,
+    created_by TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    version INTEGER NOT NULL,
+    synced_version INTEGER NOT NULL DEFAULT 0,
+    cron_id TEXT,
+    deleted INTEGER NOT NULL DEFAULT 0,
+    last_run_at INTEGER,
+    last_run_ok INTEGER,
+    last_run_summary TEXT
+);
+
+routineAll:
+SELECT * FROM routine WHERE deleted <= ? ORDER BY created_at;
+
+routineById:
+SELECT * FROM routine WHERE id = ?;
+
+routineInsert:
+INSERT INTO routine(id, name, schedule, prompt, enabled, created_by, created_at, updated_at, version)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1);
+
+routineUpdate:
+UPDATE routine SET name = ?, schedule = ?, prompt = ?, enabled = ?, updated_at = ?, version = version + 1
+WHERE id = ? AND deleted = 0;
+
+routineSoftDelete:
+UPDATE routine SET deleted = 1, updated_at = ?, version = version + 1 WHERE id = ? AND deleted = 0;
+
+routineSync:
+UPDATE routine SET synced_version = max(synced_version, ?), cron_id = ? WHERE id = ?;
+
+routinePurge:
+DELETE FROM routine WHERE id = ? AND deleted = 1 AND synced_version >= version;
+
+routineRun:
+UPDATE routine SET last_run_at = ?, last_run_ok = ?, last_run_summary = ? WHERE id = ?;
+
+reportCount:
+SELECT count(*) FROM report;
+
+reportClear:
+DELETE FROM report;
+
+-- Alarms the phone fires. One-shot alarms are removed once fired; recurring ones keep counting.
+CREATE TABLE alarm (
+    id TEXT NOT NULL PRIMARY KEY,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    at_ms INTEGER,
+    schedule TEXT,
+    ring INTEGER NOT NULL,
+    created_by TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    last_fired_at INTEGER,
+    fired_count INTEGER NOT NULL DEFAULT 0
+);
+
+alarmAll:
+SELECT * FROM alarm ORDER BY created_at;
+
+alarmById:
+SELECT * FROM alarm WHERE id = ?;
+
+alarmInsert:
+INSERT INTO alarm(id, title, body, at_ms, schedule, ring, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+alarmDelete:
+DELETE FROM alarm WHERE id = ?;
+
+alarmCount:
+SELECT count(*) FROM alarm;
+
+alarmClear:
+DELETE FROM alarm;
+
+alarmFired:
+UPDATE alarm SET last_fired_at = ?, fired_count = fired_count + 1 WHERE id = ?;
+
+-- The phone's photos. Metadata arrives with each snapshot; the bytes follow in a separate upload,
+-- so data stays null until the phone sends them.
+CREATE TABLE phone_photo (
+    id TEXT NOT NULL PRIMARY KEY,
+    task_id TEXT NOT NULL,
+    filename TEXT NOT NULL,
+    mime TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    width INTEGER,
+    height INTEGER,
+    data BLOB
+);
+CREATE INDEX phone_photo_task ON phone_photo(task_id);
+
+photoAll:
+SELECT id, task_id, filename, mime, size, width, height FROM phone_photo ORDER BY id;
+
+photoIds:
+SELECT id FROM phone_photo;
+
+photoMissing:
+SELECT id FROM phone_photo WHERE data IS NULL ORDER BY id;
+
+photoMeta:
+INSERT OR IGNORE INTO phone_photo(id, task_id, filename, mime, size, width, height) VALUES (?, ?, ?, ?, ?, ?, ?);
+
+photoData:
+SELECT mime, data FROM phone_photo WHERE id = ? AND data IS NOT NULL;
+
+photoStore:
+UPDATE phone_photo SET data = ?, mime = ?, size = ? WHERE id = ?;
+
+photoDelete:
+DELETE FROM phone_photo WHERE id = ?;
+
+-- Mail the phone sent, archived when it syncs. The phone keeps its own copy first.
+CREATE TABLE mail_log (
+    id TEXT NOT NULL PRIMARY KEY,
+    at INTEGER NOT NULL,
+    from_addr TEXT NOT NULL,
+    to_addrs TEXT NOT NULL,
+    cc_addrs TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    body TEXT NOT NULL,
+    received_at INTEGER NOT NULL
+);
+
+mailLogInsert:
+INSERT OR IGNORE INTO mail_log(id, at, from_addr, to_addrs, cc_addrs, subject, body, received_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+mailLogRecent:
+SELECT * FROM mail_log ORDER BY at DESC LIMIT ?;
+
+changes:
+SELECT changes();
