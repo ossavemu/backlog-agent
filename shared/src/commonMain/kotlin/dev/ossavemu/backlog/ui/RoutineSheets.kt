@@ -57,12 +57,16 @@ private fun cronFor(f: Frequency, time: String, custom: String): String {
     }
 }
 
-/** A ready-made routine, offered when the list is empty. */
+/** One-tap morning briefing: due dates, stale work, failed routines and today's alarms, in one report. */
 val ExampleRoutine = NewRoutine(
     name = "Resumen de la mañana",
-    schedule = "30 8 * * 1-5",
-    prompt = "Revisa mis tareas en curso de Jira y del Mac y repórtame cuáles llevan más de 3 días sin moverse, " +
-        "con una línea por tarea y lo que sugieres hacer.",
+    schedule = "0 8 * * 1-5",
+    prompt = "Prepárame el resumen de mi día, corto, en este orden y con una línea por punto:\n" +
+        "1. Vencidas y que vencen hoy o esta semana (Jira, Mac y Celular), con la fecha.\n" +
+        "2. En curso que llevan más de 3 días sin moverse y qué sugieres hacer con cada una.\n" +
+        "3. Rutinas cuya última ejecución falló.\n" +
+        "4. Alarmas programadas para hoy.\n" +
+        "Si una sección está vacía, dilo en una palabra. Nada de texto fuera de la lista.",
 )
 
 @Composable
@@ -86,6 +90,26 @@ fun NewRoutineSheet(onDismiss: () -> Unit, onCreate: (NewRoutine) -> Unit) {
                 "Un cron que corre en tu sesión de Claude. La sesión la toma en menos de 5 minutos y cada ejecución te llega como avance.",
                 style = Type.subhead, color = p.label2, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp),
             )
+
+            SectionHeader("Plantilla")
+            Row(Modifier.padding(horizontal = 16.dp)) {
+                Text(
+                    "Resumen de la mañana · 8:00 lun–vie",
+                    style = Type.subhead,
+                    color = p.label,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(p.elevated)
+                        .clickable {
+                            name = ExampleRoutine.name
+                            freq = Frequency.WEEKDAYS
+                            time = "08:00"
+                            prompt = ExampleRoutine.prompt
+                        }
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                )
+            }
+            Spacer(Modifier.height(6.dp))
 
             SectionHeader("Nombre")
             GroupCard { Field(name, { name = it }, "Resumen de la mañana") }

@@ -3,7 +3,8 @@ CREATE TABLE task (
     title TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL,
-    updated_at INTEGER NOT NULL
+    updated_at INTEGER NOT NULL,
+    due_at INTEGER
 );
 
 selectAll:
@@ -16,7 +17,7 @@ countAll:
 SELECT count(*) FROM task;
 
 insert:
-INSERT INTO task(id, title, description, status, updated_at) VALUES (?, ?, ?, ?, ?);
+INSERT INTO task(id, title, description, status, updated_at, due_at) VALUES (?, ?, ?, ?, ?, ?);
 
 deleteById:
 DELETE FROM task WHERE id = ?;
@@ -62,3 +63,6 @@ DELETE FROM attachment WHERE task_id = ?;
 
 touch:
 UPDATE task SET updated_at = ? WHERE id = ?;
+
+updateDue:
+UPDATE task SET due_at = ?, updated_at = ? WHERE id = ?;

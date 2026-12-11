@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Backlog</string>
+    <string name="widget_description">Tus tareas abiertas del Celular, por vencimiento</string>
 </resources>

@@ -64,7 +64,11 @@ import dev.ossavemu.backlog.core.Stage
 import dev.ossavemu.backlog.core.StoreState
 import dev.ossavemu.backlog.core.TaskItem
 import dev.ossavemu.backlog.core.TaskRow
+import dev.ossavemu.backlog.core.dueInDays
+import dev.ossavemu.backlog.core.dueSoon
+import dev.ossavemu.backlog.core.matchesQuery
 import dev.ossavemu.backlog.core.stageOf
+import dev.ossavemu.backlog.core.staleInProgress
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
@@ -74,7 +78,7 @@ import kotlin.time.Clock
 private val AllTasksTint = Color(0xFF4F5A70)
 
 private enum class ListFilter(val title: String, val kind: SourceKind?) {
-    ALL("Todas", null), JIRA("Jira", SourceKind.JIRA), MAC("Mac", SourceKind.MAC), PHONE("Celular", SourceKind.PHONE)
+    ALL("Todas", null), JIRA("Jira", SourceKind.JIRA), MAC("Mac", SourceKind.MAC), PHONE("Celular", SourceKind.PHONE), DUE("Vence", null)
 }
 
 
@@ -92,6 +96,7 @@ fun TasksScreen(
     val copy = rememberCopyToClipboard()
     val record = LocalRecord.current
     var filter by rememberSaveable { mutableStateOf(ListFilter.ALL) }
+    var query by rememberSaveable { mutableStateOf("") }
     // Collapsed stages, as names joined by commas so it survives rotation.
     var collapsed by rememberSaveable { mutableStateOf("") }
     // "Todas | Finalizadas": the open work, or what is already finished.
@@ -107,16 +112,24 @@ fun TasksScreen(
     val kinds = filter.kind?.let { listOf(it) } ?: SourceKind.entries
     // Lists are derived once per change of the data, not on every recomposition.
     // Open work only: a task moved to done leaves this list at once and lives in Finalizadas.
-    val rows = remember(state.sources, kinds) {
-        kinds.flatMap { state.sources.getValue(it).rows }.filter { stageOf(it.item.status) != Stage.DONE }
+    val rows = remember(state.sources, kinds, query, filter, now) {
+        val open = kinds.flatMap { state.sources.getValue(it).rows }
+            .filter { stageOf(it.item.status) != Stage.DONE && it.item.matchesQuery(query) }
+        if (filter == ListFilter.DUE && !showDone) {
+            val dueIds = dueSoon(open.map { it.item }, now).map { it.id }.toSet()
+            open.filter { it.item.id in dueIds }.sortedBy { it.item.dueAt ?: Long.MAX_VALUE }
+        } else open
+    }
+    val stale = remember(state.sources, kinds, now) {
+        staleInProgress(kinds.flatMap { k -> state.sources.getValue(k).rows.map { it.item } }, now)
     }
     // Finished: what each source reports as done, plus tasks just finished here (the source may lag).
-    val doneRows = remember(state.sources, kinds) {
+    val doneRows = remember(state.sources, kinds, query) {
         kinds.flatMap { k ->
             val src = state.sources.getValue(k)
             val justDone = src.rows.filter { stageOf(it.item.status) == Stage.DONE }
             justDone + src.done.filter { d -> justDone.none { it.item.id == d.id } }.map { TaskRow(it) }
-        }.sortedByDescending { it.item.updatedAt }
+        }.filter { it.item.matchesQuery(query) }.sortedByDescending { it.item.updatedAt }
     }
     val byStage = remember(rows) {
         rows.groupBy { stageOf(it.item.status) }.mapValues { (_, v) -> v.sortedByDescending { it.item.updatedAt } }
@@ -150,8 +163,9 @@ fun TasksScreen(
                 FilterRow {
                     ListFilter.entries.forEach { f ->
                         val ks = f.kind?.let { listOf(it) } ?: SourceKind.entries
-                        val open = ks.flatMap { k -> state.sources.getValue(k).rows.map { stageOf(it.item.status) } }.filter { it != Stage.DONE }
-                        val count = open.size
+                        val openItems = ks.flatMap { k -> state.sources.getValue(k).rows.map { it.item } }.filter { stageOf(it.status) != Stage.DONE }
+                        val open = openItems.map { stageOf(it.status) }
+                        val count = if (f == ListFilter.DUE) dueSoon(openItems, now).size else open.size
                         val failed = ks.any { state.sources.getValue(it).error != null }
                         FilterTile(
                             label = f.title,
@@ -164,6 +178,11 @@ fun TasksScreen(
                             onClick = { filter = f },
                         )
                     }
+                }
+            }
+            item("search") {
+                GroupCard(Modifier.padding(top = 10.dp)) {
+                    Field(query, { query = it }, "Buscar en todas las fuentes…")
                 }
             }
             item("title") {
@@ -184,6 +203,37 @@ fun TasksScreen(
                         style = Type.footnote,
                         color = p.label2,
                     )
+                }
+            }
+            if (!showDone && query.isBlank() && filter != ListFilter.DUE && stale.isNotEmpty()) {
+                item("stale") {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        GroupCard {
+                            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                                Text(
+                                    "Sin tocar hace más de 7 días · ${stale.size}",
+                                    style = Type.headline,
+                                    color = p.destructive,
+                                )
+                                stale.take(3).forEach { item ->
+                                    Text(
+                                        "· ${item.title} (${ago(item.updatedAt, now)})",
+                                        style = Type.subhead,
+                                        color = p.label,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { detail = item }
+                                            .padding(vertical = 3.dp),
+                                    )
+                                }
+                                if (stale.size > 3) {
+                                    Text("y ${stale.size - 3} más en la lista de abajo", style = Type.footnote, color = p.label2)
+                                }
+                            }
+                        }
+                    }
                 }
             }
             kinds.forEach { k ->
@@ -212,8 +262,26 @@ fun TasksScreen(
                     }
                 }
             }
+            if (!showDone && filter == ListFilter.DUE) {
+                itemsIndexed(rows, key = { _, row -> "due-${row.item.source}-${row.item.id}" }) { i, row ->
+                    CardSlice(first = i == 0, last = i == rows.lastIndex) {
+                        SwipeRow(
+                            row = row,
+                            claude = claudeByRef[row.item.ref],
+                            now = now,
+                            onAdvance = { scope.launch { store.advance(row.item) } },
+                            onDelete = { requestDelete(row.item) },
+                            onOpen = { detail = row.item },
+                            onCopy = {
+                                copy(taskPrompt(row.item))
+                                record("copy_task_prompt", row.item.ref.toString())
+                            },
+                        )
+                    }
+                }
+            }
             // Accordion per stage, active work first; inside each, newest change first.
-            if (!showDone) STAGE_ORDER.forEach { stage ->
+            if (!showDone && filter != ListFilter.DUE) STAGE_ORDER.forEach { stage ->
                 val inStage = byStage[stage].orEmpty()
                 if (inStage.isNotEmpty()) {
                     val open = stage.name !in collapsed.split(',')
@@ -247,7 +315,12 @@ fun TasksScreen(
             if (shown.isEmpty() && !refreshing && kinds.none { state.sources.getValue(it).let { s -> (if (showDone) s.doneError else s.error) != null } }) {
                 item("empty") {
                     Text(
-                        if (showDone) "Aún no hay tareas finalizadas aquí." else "Nada pendiente aquí.",
+                        when {
+                            query.isNotBlank() -> "Sin resultados para «${query.trim()}»."
+                            showDone -> "Aún no hay tareas finalizadas aquí."
+                            filter == ListFilter.DUE -> "Nada vence en los próximos 7 días."
+                            else -> "Nada pendiente aquí."
+                        },
                         style = Type.body,
                         color = p.label2,
                         modifier = Modifier.fillMaxWidth().padding(top = 48.dp),
@@ -296,6 +369,14 @@ fun TasksScreen(
 }
 
 private val STAGE_ORDER = listOf(Stage.DOING, Stage.REVIEW, Stage.TODO)
+
+/** "vence hoy" / "vencida hace 2 d" / "vence en 5 días" for the row subtitle. */
+private fun dueLabel(due: Long, now: Long): String = when (val d = dueInDays(due, now)) {
+    0L -> "vence hoy"
+    1L -> "vence mañana"
+    in 2..30 -> "vence en $d días"
+    else -> if (d < 0) "vencida hace ${-d} d" else "vence en ${d / 7} sem"
+}
 
 /** Big, tappable accordion header for a stage. */
 @Composable
@@ -402,6 +483,7 @@ private fun TaskRowContent(row: TaskRow, claude: Report?, now: Long, onClick: ()
                 Text(
                     listOfNotNull(
                         item.status,
+                        item.dueAt?.let { dueLabel(it, now) },
                         if (row.pending == Pending.CREATING) "guardando" else item.updatedAt.takeIf { it > 0 }?.let { ago(it, now) },
                     ).joinToString(" · "),
                     style = Type.footnote,

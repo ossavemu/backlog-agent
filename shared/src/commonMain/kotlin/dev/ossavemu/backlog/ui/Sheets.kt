@@ -385,6 +385,7 @@ fun CreateTaskSheet(initial: SourceKind, onDismiss: () -> Unit, onCreate: (Sourc
     val p = LocalPalette.current
     var title by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
+    var dueOffset by remember { mutableStateOf<Int?>(null) }
     var target by remember { mutableStateOf(initial) }
     Sheet(onDismiss) {
         Column(Modifier.padding(bottom = 28.dp)) {
@@ -395,6 +396,26 @@ fun CreateTaskSheet(initial: SourceKind, onDismiss: () -> Unit, onCreate: (Sourc
                 InsetDivider(16.dp)
                 Field(notes, { notes = it }, "Notas", singleLine = false, minLines = 3)
             }
+            SectionHeader("Vence")
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(null to "Sin fecha", 0 to "Hoy", 1 to "Mañana", 7 to "En 7 días").forEach { (offset, label) ->
+                    val on = dueOffset == offset
+                    Text(
+                        label,
+                        style = Type.subhead,
+                        color = if (on) p.label else p.label2,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(if (on) p.elevated else p.cell)
+                            .clickable { dueOffset = offset }
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
             SectionHeader("Guardar en")
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 SourceKind.entries.forEachIndexed { i, k ->
@@ -423,7 +444,8 @@ fun CreateTaskSheet(initial: SourceKind, onDismiss: () -> Unit, onCreate: (Sourc
             }
             Spacer(Modifier.height(18.dp))
             PrimaryButton("Agregar", enabled = title.isNotBlank(), modifier = Modifier.padding(horizontal = 16.dp)) {
-                onCreate(target, NewTask(title.trim(), notes.trim()))
+                val dueAt = dueOffset?.let { Clock.System.now().toEpochMilliseconds() + it * dev.ossavemu.backlog.core.DAY_MILLIS }
+                onCreate(target, NewTask(title.trim(), notes.trim(), dueAt))
             }
         }
     }

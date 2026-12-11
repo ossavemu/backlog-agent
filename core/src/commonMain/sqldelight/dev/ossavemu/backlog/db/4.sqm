@@ -1,0 +1,2 @@
+-- v4 -> v5: optional due date on local tasks.
+ALTER TABLE task ADD COLUMN due_at INTEGER;

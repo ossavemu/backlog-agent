@@ -100,6 +100,7 @@ class JiraSource(
                 putJsonObject("issuetype") { put("id", issueTypeId) }
                 putJsonObject("assignee") { put("accountId", me) }
                 if (task.description.isNotBlank()) put("description", adf(task.description))
+                task.dueAt?.let { put("duedate", kotlin.time.Instant.fromEpochMilliseconds(it).toString().take(10)) }
             }
         }
         val created = http.post("$base/rest/api/3/issue") {
@@ -211,6 +212,7 @@ class JiraSource(
         source = SourceKind.JIRA,
         url = "$base/browse/$key",
         updatedAt = fields.updated?.let(::parseJiraTime) ?: 0,
+        dueAt = fields.duedate?.let(::parseJiraDate),
         description = fields.description?.toPlainText().orEmpty(),
         fields = details(fields),
         attachments = fields.attachment.map { TaskAttachment(it.id, it.filename, it.mimeType, it.size, it.content, it.thumbnail) },
@@ -303,6 +305,10 @@ private val FIELDS = listOf(
     "assignee", "reporter", "labels", "components", "duedate", "parent", "comment", "attachment",
 )
 private const val MAX_COMMENTS = 20
+
+/** Jira dates arrive as "2026-12-10"; noon UTC keeps the calendar day in American time zones. */
+internal fun parseJiraDate(raw: String): Long? =
+    runCatching { kotlin.time.Instant.parse("${raw.trim().take(10)}T12:00:00Z").toEpochMilliseconds() }.getOrNull()
 
 internal fun parseJiraTime(raw: String): Long? {
     val iso = Regex("""([+-]\d{2})(\d{2})$""").replace(raw.trim()) { "${it.groupValues[1]}:${it.groupValues[2]}" }

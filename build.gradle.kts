@@ -8,3 +8,15 @@ plugins {
     alias(libs.plugins.kotlinxSerialization) apply false
     alias(libs.plugins.sqldelight) apply false
 }
+
+// Compile every Java/Kotlin target with JDK 17 (the project's bytecode level):
+// the Android jdkImage transform shells out to that JDK's `jlink`, which newer
+// JDKs (27) reject against the android-37 system-modules jar. The foojay
+// resolver in settings.gradle.kts provisions JDK 17 when it is not installed.
+subprojects {
+    plugins.withId("java-base") {
+        extensions.configure<org.gradle.api.plugins.JavaPluginExtension> {
+            toolchain.languageVersion.set(JavaLanguageVersion.of(17))
+        }
+    }
+}

@@ -6,7 +6,8 @@ CREATE TABLE phone_mirror (
     title TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL,
-    updated_at INTEGER NOT NULL
+    updated_at INTEGER NOT NULL,
+    due_at INTEGER
 );
 
 -- Changes requested for the phone; applied by the phone on its next sync.
@@ -18,6 +19,7 @@ CREATE TABLE phone_command (
     title TEXT,
     description TEXT,
     status TEXT,
+    due_at INTEGER,
     requested_by TEXT NOT NULL,
     state TEXT NOT NULL DEFAULT 'pending',
     error TEXT,
@@ -36,7 +38,7 @@ mirrorById:
 SELECT * FROM phone_mirror WHERE id = ?;
 
 mirrorUpsert:
-INSERT OR REPLACE INTO phone_mirror(id, title, description, status, updated_at) VALUES (?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO phone_mirror(id, title, description, status, updated_at, due_at) VALUES (?, ?, ?, ?, ?, ?);
 
 mirrorDelete:
 DELETE FROM phone_mirror WHERE id = ?;
@@ -48,8 +50,8 @@ mirrorCount:
 SELECT count(*) FROM phone_mirror;
 
 enqueue:
-INSERT INTO phone_command(created_at, type, task_id, title, description, status, requested_by)
-VALUES (?, ?, ?, ?, ?, ?, ?);
+INSERT INTO phone_command(created_at, type, task_id, title, description, status, due_at, requested_by)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
 pending:
 SELECT * FROM phone_command WHERE state = 'pending' ORDER BY id;

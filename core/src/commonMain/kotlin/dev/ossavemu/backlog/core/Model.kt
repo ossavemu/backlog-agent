@@ -19,6 +19,8 @@ data class TaskItem(
     val source: SourceKind,
     val url: String? = null,
     val updatedAt: Long = 0,
+    /** When it is due (epoch millis), whatever the source calls it; null = no due date. */
+    val dueAt: Long? = null,
     /** Everything else the source knows, in display order: type, priority, people, dates... */
     val fields: List<TaskField> = emptyList(),
     /** Discussion on the task, oldest first. */
@@ -50,7 +52,7 @@ data class TaskField(val label: String, val value: String)
 data class TaskComment(val author: String, val at: Long, val body: String)
 
 @Serializable
-data class NewTask(val title: String, val description: String = "")
+data class NewTask(val title: String, val description: String = "", val dueAt: Long? = null)
 
 @Serializable
 data class StatusChange(val status: String)

@@ -33,6 +33,7 @@ data class PhoneCommand(
     val title: String? = null,
     val description: String? = null,
     val status: String? = null,
+    val dueAt: Long? = null,
     val requestedBy: String,
 )
 
@@ -131,7 +132,7 @@ class PhoneSync(
         val action = c.type.name.lowercase()
         return try {
             when (c.type) {
-                CommandType.CREATE -> local.createWithId(c.taskId, NewTask(c.title.orEmpty(), c.description.orEmpty()))
+                CommandType.CREATE -> local.createWithId(c.taskId, NewTask(c.title.orEmpty(), c.description.orEmpty(), c.dueAt))
                 CommandType.SET_STATUS -> local.setStatus(c.taskId, c.status.orEmpty())
                 CommandType.DELETE -> local.delete(c.taskId)
             }

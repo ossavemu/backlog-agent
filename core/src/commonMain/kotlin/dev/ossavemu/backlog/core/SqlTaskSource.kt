@@ -93,7 +93,7 @@ class SqlTaskSource(
         val title = task.title.trim()
         if (title.isEmpty()) throw TaskSourceException("El título no puede estar vacío")
         db.taskQueries.selectById(id).executeAsOneOrNull()?.toItem() ?: run {
-            db.taskQueries.insert(id, title, task.description, LOCAL_STATUSES.first(), now())
+            db.taskQueries.insert(id, title, task.description, LOCAL_STATUSES.first(), now(), task.dueAt)
             db.taskQueries.selectById(id).executeAsOne().toItem()
         }
     }
@@ -119,7 +119,7 @@ class SqlTaskSource(
 
     private fun insert(task: NewTask): TaskItem {
         val id = newTaskId()
-        db.taskQueries.insert(id, task.title, task.description, LOCAL_STATUSES.first(), now())
+        db.taskQueries.insert(id, task.title, task.description, LOCAL_STATUSES.first(), now(), task.dueAt)
         return db.taskQueries.selectById(id).executeAsOne().toItem()
     }
 
@@ -132,6 +132,7 @@ class SqlTaskSource(
         status = status,
         source = kind,
         updatedAt = updated_at,
+        dueAt = due_at,
         attachments = attachments,
     )
 }

@@ -1,0 +1,3 @@
+-- v6 -> v7: due date on mirrored phone tasks and on queued commands.
+ALTER TABLE phone_mirror ADD COLUMN due_at INTEGER;
+ALTER TABLE phone_command ADD COLUMN due_at INTEGER;

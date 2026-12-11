@@ -24,6 +24,38 @@ fun stageOf(status: String): Stage {
     }
 }
 
+const val DAY_MILLIS: Long = 86_400_000L
+
+/** Whole days from [now] until [due] (negative = overdue); the time of day is rounded away. */
+fun dueInDays(due: Long, now: Long): Long {
+    val diff = due - now
+    return if (diff >= 0) (diff + DAY_MILLIS - 1) / DAY_MILLIS else -((-diff) / DAY_MILLIS)
+}
+
+/** Case-insensitive text search over everything a person would type: title, notes, status, ref and comments. */
+fun TaskItem.matchesQuery(query: String): Boolean {
+    val q = query.trim().lowercase()
+    if (q.isEmpty()) return true
+    return listOf(id, title, description, status).any { it.lowercase().contains(q) } ||
+        comments.any { it.body.lowercase().contains(q) || it.author.lowercase().contains(q) } ||
+        fields.any { it.value.lowercase().contains(q) || it.label.lowercase().contains(q) }
+}
+
+/** Open tasks due within [withinDays] from [now] (overdue included), due date first. */
+fun dueSoon(items: List<TaskItem>, now: Long, withinDays: Long = 7): List<TaskItem> =
+    items.filter { item ->
+        val due = item.dueAt
+        due != null && stageOf(item.status) != Stage.DONE && dueInDays(due, now) <= withinDays
+    }.sortedBy { it.dueAt }
+
+/** Work started but not touched for [olderThanDays]: "doing/review" with an old [TaskItem.updatedAt]. */
+fun staleInProgress(items: List<TaskItem>, now: Long, olderThanDays: Long = 7): List<TaskItem> =
+    items.filter { item ->
+        val stage = stageOf(item.status)
+        (stage == Stage.DOING || stage == Stage.REVIEW) &&
+            item.updatedAt in 1 until (now - olderThanDays * DAY_MILLIS)
+    }.sortedBy { it.updatedAt }
+
 /** What is in flight for a row. The row already shows the expected result. */
 enum class Pending { CREATING, MOVING, DELETING }
 
@@ -108,6 +140,7 @@ class TaskStore(
             description = task.description,
             status = if (kind == SourceKind.JIRA) "Por hacer" else LOCAL_STATUSES.first(),
             source = kind,
+            dueAt = task.dueAt,
             updatedAt = now(),
         )
         setRows(kind) { listOf(TaskRow(temp, Pending.CREATING)) + it }

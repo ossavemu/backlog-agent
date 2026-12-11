@@ -43,6 +43,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         container.onForeground()
+        TodayWidgetProvider.refresh(this)
     }
 
     override fun onStop() {

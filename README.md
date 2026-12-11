@@ -40,6 +40,8 @@ alarms that ring on the phone, and run routines. See [docs/REMOTE-CONTROL.md](do
 - `iosApp`: Xcode project, iOS host (needs Xcode on macOS).
 - `macServer`: JVM. The hub: serves its SQLite database and the shared features over HTTP.
 
+Technical decisions (architecture, why Swift is only the iOS host shell, alternatives considered): see [tech.md](tech.md).
+
 ## Audit
 
 The phone and the hub each have an append-only `audit` table. Every action is recorded: reads,

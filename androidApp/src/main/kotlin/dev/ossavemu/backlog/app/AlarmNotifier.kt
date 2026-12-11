@@ -42,6 +42,17 @@ class AlarmNotifier(private val context: Context) {
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        fun snooze(tomorrow: Boolean, delayMs: Long, requestCode: Int) = PendingIntent.getBroadcast(
+            context, requestCode,
+            Intent(context, SnoozeReceiver::class.java)
+                .putExtra(SnoozeReceiver.EXTRA_ID, id)
+                .putExtra(SnoozeReceiver.EXTRA_TITLE, title)
+                .putExtra(SnoozeReceiver.EXTRA_BODY, body)
+                .putExtra(SnoozeReceiver.EXTRA_RING, ring)
+                .putExtra(SnoozeReceiver.EXTRA_TOMORROW, tomorrow)
+                .putExtra(SnoozeReceiver.EXTRA_DELAY_MS, delayMs),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
         val n = NotificationCompat.Builder(context, if (ring) CH_RING else CH_QUIET)
             .setSmallIcon(R.drawable.ic_stat_camel)
             .setContentTitle(title)
@@ -51,6 +62,8 @@ class AlarmNotifier(private val context: Context) {
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setContentIntent(open)
             .setAutoCancel(true)
+            .addAction(0, "Posponer 1 h", snooze(tomorrow = false, delayMs = 3_600_000L, requestCode = id.hashCode()))
+            .addAction(0, "Mañana 9:00", snooze(tomorrow = true, delayMs = 0L, requestCode = id.hashCode() + 1))
             .build()
         NotificationManagerCompat.from(context).notify(id.hashCode(), n)
     }

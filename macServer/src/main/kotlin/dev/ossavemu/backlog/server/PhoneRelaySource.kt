@@ -51,8 +51,8 @@ class PhoneRelaySource(
         if (title.isEmpty()) throw TaskSourceException("El título no puede estar vacío")
         val id = newTaskId()
         db.transaction {
-            q.enqueue(now(), CommandType.CREATE.name, id, title, task.description, null, requestedBy)
-            q.mirrorUpsert(id, title, task.description, LOCAL_STATUSES.first(), now())
+            q.enqueue(now(), CommandType.CREATE.name, id, title, task.description, null, task.dueAt, requestedBy)
+            q.mirrorUpsert(id, title, task.description, LOCAL_STATUSES.first(), now(), task.dueAt)
         }
         q.mirrorById(id).executeAsOne().toItem()
     }
@@ -63,8 +63,8 @@ class PhoneRelaySource(
         if (status !in LOCAL_STATUSES) throw TaskSourceException("Estado desconocido: $status")
         val current = q.mirrorById(id).executeAsOneOrNull() ?: throw TaskSourceException("No existe la tarea $id en el celular")
         db.transaction {
-            q.enqueue(now(), CommandType.SET_STATUS.name, id, null, null, status, requestedBy)
-            q.mirrorUpsert(id, current.title, current.description, status, now())
+            q.enqueue(now(), CommandType.SET_STATUS.name, id, null, null, status, null, requestedBy)
+            q.mirrorUpsert(id, current.title, current.description, status, now(), current.due_at)
         }
         q.mirrorById(id).executeAsOne().toItem()
     }
@@ -72,7 +72,7 @@ class PhoneRelaySource(
     override suspend fun delete(id: String) = withContext(io) {
         q.mirrorById(id).executeAsOneOrNull() ?: throw TaskSourceException("No existe la tarea $id en el celular")
         db.transaction {
-            q.enqueue(now(), CommandType.DELETE.name, id, null, null, null, requestedBy)
+            q.enqueue(now(), CommandType.DELETE.name, id, null, null, null, null, requestedBy)
             q.mirrorDelete(id)
         }
     }
@@ -82,7 +82,7 @@ class PhoneRelaySource(
 
         suspend fun pending(db: HubDb, io: CoroutineDispatcher): List<PhoneCommand> = withContext(io) {
             db.hubQueries.pending().executeAsList().map {
-                PhoneCommand(it.id, CommandType.valueOf(it.type), it.task_id, it.title, it.description, it.status, it.requested_by)
+                PhoneCommand(it.id, CommandType.valueOf(it.type), it.task_id, it.title, it.description, it.status, it.due_at, it.requested_by)
             }
         }
 
@@ -96,12 +96,12 @@ class PhoneRelaySource(
                 db.transaction {
                     results.forEach { r -> q.complete(if (r.ok) "applied" else "failed", r.error, now(), r.id) }
                     q.mirrorClear()
-                    tasks.forEach { q.mirrorUpsert(it.id, it.title, it.description, it.status, it.updatedAt) }
+                    tasks.forEach { q.mirrorUpsert(it.id, it.title, it.description, it.status, it.updatedAt, it.dueAt) }
                     q.pending().executeAsList().forEach { c ->
                         when (CommandType.valueOf(c.type)) {
-                            CommandType.CREATE -> q.mirrorUpsert(c.task_id, c.title.orEmpty(), c.description.orEmpty(), LOCAL_STATUSES.first(), c.created_at)
+                            CommandType.CREATE -> q.mirrorUpsert(c.task_id, c.title.orEmpty(), c.description.orEmpty(), LOCAL_STATUSES.first(), c.created_at, c.due_at)
                             CommandType.SET_STATUS -> q.mirrorById(c.task_id).executeAsOneOrNull()?.let {
-                                q.mirrorUpsert(it.id, it.title, it.description, c.status.orEmpty(), c.created_at)
+                                q.mirrorUpsert(it.id, it.title, it.description, c.status.orEmpty(), c.created_at, it.due_at)
                             }
                             CommandType.DELETE -> q.mirrorDelete(c.task_id)
                         }
@@ -134,5 +134,5 @@ class PhoneRelaySource(
     }
 
     private fun Phone_mirror.toItem() =
-        TaskItem(id = id, title = title, description = description, status = status, source = SourceKind.PHONE, updatedAt = updated_at)
+        TaskItem(id = id, title = title, description = description, status = status, source = SourceKind.PHONE, updatedAt = updated_at, dueAt = due_at)
 }
