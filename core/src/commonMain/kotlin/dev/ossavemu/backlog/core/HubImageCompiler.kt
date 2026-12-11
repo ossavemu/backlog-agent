@@ -31,7 +31,7 @@ internal fun HttpRequestBuilder.imageBody(upload: ImageUpload) {
 class HubImageCompiler(private val http: HttpClient, private val config: () -> MacConfig) : ImageCompiler {
     override suspend fun compile(upload: ImageUpload): CompiledImage {
         val mac = config()
-        if (!mac.isComplete) throw TaskSourceException("Para guardar fotos hace falta el Mac (URL y token en Ajustes)")
+        if (!mac.isComplete) throw TaskSourceException("Para guardar fotos hace falta el Mac (el token del celular en Ajustes)")
         val dto = http.post(mac.baseUrl.trimEnd('/') + "/v1/images/compile") {
             bearerAuth(mac.token)
             imageBody(upload)

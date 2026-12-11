@@ -19,6 +19,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -67,18 +70,84 @@ private fun ScreenTitle(title: String, subtitle: String) {
     Text(subtitle, style = Type.subhead, color = p.label2, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
 }
 
-/** Everything that happens: Claude's notifications first, then alarms, the session and its routines. */
+/**
+ * Everything that happens: Claude's notifications first, then alarms, the session and its routines.
+ * A lazy list, one notification per item, so a long feed scrolls without laying out all of it.
+ */
 @Composable
 fun EventsScreen(container: BacklogContainer, onBack: () -> Unit) {
     val p = LocalPalette.current
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = BottomBarSpace)) {
-        Text(
-            "‹ Tareas", style = Type.body, color = p.label2,
-            modifier = Modifier.padding(start = 12.dp, top = 4.dp).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Volver a Tareas", onClick = onBack).padding(horizontal = 8.dp, vertical = 4.dp),
+    val scope = rememberCoroutineScope()
+    val feed by container.reports.state.collectAsState()
+    var now by remember { mutableStateOf(Clock.System.now().toEpochMilliseconds()) }
+    LaunchedEffect(feed.checkedAt) { now = Clock.System.now().toEpochMilliseconds() }
+    var confirmClear by remember { mutableStateOf(false) }
+    var clearError by remember { mutableStateOf<String?>(null) }
+    val reports = feed.reports
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = BottomBarSpace)) {
+        item("back") {
+            Text(
+                "‹ Tareas", style = Type.body, color = p.label2,
+                modifier = Modifier.padding(start = 12.dp, top = 4.dp).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Volver a Tareas", onClick = onBack).padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
+        item("title") { ScreenTitle("Eventos", "Lo que Claude te reporta, los avisos que timbran en este celular y las rutinas de tu sesión.") }
+        item("reports-header") { SectionHeader(if (reports.isEmpty()) "Notificaciones" else "Notificaciones · ${reports.size}") }
+        if (reports.isEmpty()) {
+            item("reports-empty") { GroupCard { FeedExample(feed.error) } }
+        } else {
+            itemsIndexed(reports, key = { _, r -> "report-${r.id}" }) { i, r ->
+                CardSlice(first = i == 0, last = false, divider = 52.dp) {
+                    ReportRow(r, now, onTag = { container.focusRef.value = it })
+                }
+            }
+            item("reports-clear") {
+                CardSlice(first = false, last = true, divider = 16.dp) {
+                    ActionRow("Borrar avances", p.destructive) { confirmClear = true }
+                }
+            }
+        }
+        item("reports-notes") {
+            Column {
+                clearError?.let { Footnote(it, p.destructive) }
+                if (reports.isNotEmpty() && feed.error != null) Footnote("Sin conexión con el hub; muestro lo último que llegó.", p.destructive)
+            }
+        }
+        item("routines") { RoutinesSection(container) }
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            containerColor = p.elevated,
+            title = { Text("¿Borrar ${reports.size} avances?", style = Type.headline, color = p.label) },
+            text = { Text("Se borran del hub del Mac, así que desaparecen en todos tus dispositivos. Las rutinas no cambian.", style = Type.subhead, color = p.label2) },
+            confirmButton = {
+                Text(
+                    "Borrar", style = Type.headline, color = p.destructive,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable {
+                        confirmClear = false
+                        clearError = null
+                        scope.launch {
+                            try {
+                                container.clearReports()
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                clearError = "No se borraron los avances: ${e.message}"
+                            }
+                        }
+                    }.padding(horizontal = 12.dp, vertical = 10.dp),
+                )
+            },
+            dismissButton = {
+                Text(
+                    "Cancelar", style = Type.body, color = p.accentText,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { confirmClear = false }.padding(horizontal = 12.dp, vertical = 10.dp),
+                )
+            },
         )
-        ScreenTitle("Eventos", "Lo que Claude te reporta, los avisos que timbran en este celular y las rutinas de tu sesión.")
-        ReportsSection(container)
-        RoutinesSection(container)
     }
 }
 
@@ -145,69 +214,6 @@ private fun RoutinesSection(container: BacklogContainer) {
                 },
             )
         }
-    }
-}
-
-/** Claude's notifications: every report and routine run, newest first. */
-@Composable
-private fun ReportsSection(container: BacklogContainer) {
-    val p = LocalPalette.current
-    val scope = rememberCoroutineScope()
-    val feed by container.reports.state.collectAsState()
-    var now by remember { mutableStateOf(Clock.System.now().toEpochMilliseconds()) }
-    LaunchedEffect(feed.checkedAt) { now = Clock.System.now().toEpochMilliseconds() }
-    var confirmClear by remember { mutableStateOf(false) }
-    var clearError by remember { mutableStateOf<String?>(null) }
-
-    Column {
-        SectionHeader(if (feed.reports.isEmpty()) "Notificaciones" else "Notificaciones · ${feed.reports.size}")
-        GroupCard(Modifier.animateContentSize()) {
-            if (feed.reports.isEmpty()) {
-                FeedExample(feed.error)
-            } else {
-                feed.reports.forEachIndexed { i, r ->
-                    if (i > 0) InsetDivider(52.dp)
-                    ReportRow(r, now, onTag = { container.focusRef.value = it })
-                }
-                InsetDivider(16.dp)
-                ActionRow("Borrar avances", p.destructive) { confirmClear = true }
-            }
-        }
-        clearError?.let { Footnote(it, p.destructive) }
-        if (feed.reports.isNotEmpty() && feed.error != null) Footnote("Sin conexión con el hub; muestro lo último que llegó.", p.destructive)
-    }
-
-    if (confirmClear) {
-        AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            containerColor = p.elevated,
-            title = { Text("¿Borrar ${feed.reports.size} avances?", style = Type.headline, color = p.label) },
-            text = { Text("Se borran del hub del Mac, así que desaparecen en todos tus dispositivos. Las rutinas no cambian.", style = Type.subhead, color = p.label2) },
-            confirmButton = {
-                Text(
-                    "Borrar", style = Type.headline, color = p.destructive,
-                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable {
-                        confirmClear = false
-                        clearError = null
-                        scope.launch {
-                            try {
-                                container.clearReports()
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                clearError = "No se borraron los avances: ${e.message}"
-                            }
-                        }
-                    }.padding(horizontal = 12.dp, vertical = 10.dp),
-                )
-            },
-            dismissButton = {
-                Text(
-                    "Cancelar", style = Type.body, color = p.accentText,
-                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { confirmClear = false }.padding(horizontal = 12.dp, vertical = 10.dp),
-                )
-            },
-        )
     }
 }
 

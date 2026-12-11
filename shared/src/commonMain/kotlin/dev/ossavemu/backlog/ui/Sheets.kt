@@ -451,14 +451,17 @@ fun SettingsSheet(container: BacklogContainer, onDismiss: () -> Unit) {
             }
             SectionHeader("Mac (hub)")
             GroupCard {
-                Field(s.macUrl, { s = s.copy(macUrl = it) }, "http://IP-del-Mac:8790")
-                InsetDivider(16.dp)
                 Field(s.macToken, { s = s.copy(macToken = it) }, "Token del celular", secret = true)
             }
             Text(
-                "Se guardan solo en este dispositivo.",
+                "Se guardan solo en este dispositivo. El Mac se encuentra solo en tu Wi-Fi.",
                 style = Type.footnote, color = p.label2,
                 modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
+            )
+            RemoteSection(
+                s, container,
+                onToggle = { s = s.copy(remoteOn = it) },
+                onPaired = { fresh -> s = s.copy(remoteOn = fresh.remoteOn, remoteUrl = fresh.remoteUrl, remoteKey = fresh.remoteKey) },
             )
             Spacer(Modifier.height(10.dp))
             PrimaryButton("Guardar", modifier = Modifier.padding(horizontal = 16.dp)) {
@@ -467,6 +470,57 @@ fun SettingsSheet(container: BacklogContainer, onDismiss: () -> Unit) {
             }
         }
     }
+}
+
+/**
+ * Away from home: off by default. Switched on, the user pastes the link the hub wrote
+ * (address plus key) and the phone pairs by reaching the Mac through it.
+ */
+@Composable
+private fun RemoteSection(s: AppSettings, container: BacklogContainer, onToggle: (Boolean) -> Unit, onPaired: (AppSettings) -> Unit) {
+    val p = LocalPalette.current
+    val scope = rememberCoroutineScope()
+    var link by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    SectionHeader("Fuera de casa")
+    GroupCard {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("Conectar por Cloudflare", style = Type.body, color = p.label)
+                Text(
+                    if (s.remoteOn && s.remoteUrl.isNotBlank()) "Emparejado con ${s.remoteUrl.removePrefix("https://")}" else "Si no, solo en tu Wi-Fi",
+                    style = Type.footnote, color = p.label2,
+                )
+            }
+            AppSwitch(s.remoteOn, enabled = !busy, onChange = onToggle)
+        }
+        if (s.remoteOn) {
+            InsetDivider(16.dp)
+            Field(link, { link = it; problem = null }, "Link del túnel (https://…#k=…)", secret = true)
+            InsetDivider(16.dp)
+            Text(
+                if (busy) "Emparejando…" else "Emparejar",
+                style = Type.headline,
+                color = if (link.isBlank() || busy) p.label2 else p.accentText,
+                modifier = Modifier.fillMaxWidth()
+                    .clickable(enabled = link.isNotBlank() && !busy) {
+                        busy = true
+                        problem = null
+                        scope.launch {
+                            problem = container.pairRemote(link)
+                            busy = false
+                            if (problem == null) {
+                                link = ""
+                                onPaired(container.settings.load())
+                            }
+                        }
+                    }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+        }
+    }
+    problem?.let { Text(it, style = Type.footnote, color = p.destructive, modifier = Modifier.padding(horizontal = 32.dp, vertical = 6.dp)) }
 }
 
 @Composable

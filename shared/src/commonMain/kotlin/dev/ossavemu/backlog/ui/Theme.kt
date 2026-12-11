@@ -130,8 +130,8 @@ val ClaudeOrange = Color(0xFF3A3A3C)
 /**
  * The app's backdrop: a sober frosted gradient. Soft washes of cool blue (top left), warm peach and a
  * hint of rose (right) and periwinkle (bottom right) melt into a pale mist, with a faint grain on top
- * so it reads as frosted glass rather than a flat fill. The grain is one small tile, painted once and
- * repeated by a shader, so the whole backdrop costs a handful of rects per frame.
+ * so it reads as frosted glass rather than a flat fill. Washes and grain are seven full-screen passes,
+ * so they are painted once into a bitmap per size; each frame then costs a single image draw.
  */
 fun androidx.compose.ui.Modifier.frosted(): androidx.compose.ui.Modifier = drawWithCache {
     val w = size.width
@@ -152,11 +152,18 @@ fun androidx.compose.ui.Modifier.frosted(): androidx.compose.ui.Modifier = drawW
     val grain = androidx.compose.ui.graphics.ShaderBrush(
         androidx.compose.ui.graphics.ImageShader(grainTile(density), androidx.compose.ui.graphics.TileMode.Repeated, androidx.compose.ui.graphics.TileMode.Repeated),
     )
-    onDrawBehind {
+    val painted = androidx.compose.ui.graphics.ImageBitmap(w.toInt().coerceAtLeast(1), h.toInt().coerceAtLeast(1))
+    androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+        this,
+        layoutDirection,
+        androidx.compose.ui.graphics.Canvas(painted),
+        size,
+    ) {
         drawRect(FROST_BASE)
         washes.forEach { drawRect(it) }
         drawRect(grain, alpha = 0.55f)
     }
+    onDrawBehind { drawImage(painted) }
 }
 
 /** Frosted glass over the backdrop: milky white, a bright hairline edge and a soft, wide shadow. */

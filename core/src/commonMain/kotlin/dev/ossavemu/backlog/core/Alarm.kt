@@ -84,7 +84,7 @@ class AlarmClient(private val http: HttpClient, private val config: MacConfig) :
     private val base = config.baseUrl.trimEnd('/')
 
     private fun check() {
-        if (!config.isComplete) throw TaskSourceException("Falta configurar el Mac (URL y token)")
+        if (!config.isComplete) throw TaskSourceException("Falta el token del celular en Ajustes, o el Mac no está en tu Wi-Fi")
     }
 
     override suspend fun list(): List<Alarm> {
@@ -127,7 +127,11 @@ class AlarmClient(private val http: HttpClient, private val config: MacConfig) :
             bearerAuth(config.token)
             parameter("after", after)
             parameter("wait", waitSeconds)
-            timeout { requestTimeoutMillis = (waitSeconds + 10) * 1000L }
+            // The hub holds the request open: the read timeout (OkHttp's default is 10 s) must outlast the wait.
+            timeout {
+                requestTimeoutMillis = (waitSeconds + 10) * 1000L
+                socketTimeoutMillis = (waitSeconds + 10) * 1000L
+            }
         }.ensureOk("Escuchar al hub").body<Changes>().version
     }
 }

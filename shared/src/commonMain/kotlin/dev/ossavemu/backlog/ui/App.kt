@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Icon
@@ -30,6 +31,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,6 +68,8 @@ fun App(container: BacklogContainer) {
         var area by rememberSaveable { mutableStateOf(Area.BACKLOG) }
         var creating by rememberSaveable { mutableStateOf(false) }
         var tab by rememberSaveable { mutableStateOf(Tab.TASKS) }
+        var settingsOpen by remember { mutableStateOf(false) }
+        var auditOpen by remember { mutableStateOf(false) }
         val openFeed by container.openFeed.collectAsState()
         val focus by container.focusRef.collectAsState()
         LaunchedEffect(focus) {
@@ -95,16 +100,27 @@ fun App(container: BacklogContainer) {
 
         Column(Modifier.fillMaxSize().frosted()) {
             // The wordmark always leads home: Backlog, on Tareas.
-            TopBar(area, onSelect = {
-                area = it
-                if (it == Area.BACKLOG) tab = Tab.TASKS
-            })
+            TopBar(
+                area,
+                unread = unread,
+                onSelect = {
+                    area = it
+                    if (it == Area.BACKLOG) tab = Tab.TASKS
+                },
+                onEvents = {
+                    area = Area.BACKLOG
+                    tab = Tab.EVENTS
+                },
+                onSettings = { settingsOpen = true },
+                onAudit = { auditOpen = true },
+            )
             // Back, from Correo or Eventos, by the system gesture or a swipe from left to right.
             SystemBack(enabled = area == Area.MAIL || tab == Tab.EVENTS) {
                 if (area == Area.MAIL) area = Area.BACKLOG else tab = Tab.TASKS
             }
             Box(
-                Modifier.weight(1f).fillMaxWidth()
+                // Its own layer: scrolling inside redraws this layer, never the backdrop behind it.
+                Modifier.weight(1f).fillMaxWidth().graphicsLayer()
                     .then(
                         when {
                             area == Area.MAIL -> Modifier.swipeRight { area = Area.BACKLOG }
@@ -116,7 +132,7 @@ fun App(container: BacklogContainer) {
                 when (area) {
                     Area.MAIL -> MailScreen(container)
                     Area.BACKLOG -> when (tab) {
-                        Tab.TASKS -> TasksScreen(container, state, creating, onCreating = { creating = it }, unread = unread, onEvents = { tab = Tab.EVENTS })
+                        Tab.TASKS -> TasksScreen(container, state, creating, onCreating = { creating = it })
                         Tab.EVENTS -> EventsScreen(container, onBack = { tab = Tab.TASKS })
                     }
                 }
@@ -141,21 +157,33 @@ fun App(container: BacklogContainer) {
                 }
             }
         }
+        if (settingsOpen) SettingsSheet(container, onDismiss = { settingsOpen = false })
+        if (auditOpen) AuditSheet(container.audit, onDismiss = { auditOpen = false })
       }
     }
 }
 
-/** BACKLOG | Correo: the wordmark is the way home, the other word the way to mail. */
+/** BACKLOG | Correo, then Eventos and Ajustes at the right end: the wordmark is the way home. */
 @Composable
-private fun TopBar(area: Area, onSelect: (Area) -> Unit) {
+private fun TopBar(
+    area: Area,
+    unread: Int,
+    onSelect: (Area) -> Unit,
+    onEvents: () -> Unit,
+    onSettings: () -> Unit,
+    onAudit: () -> Unit,
+) {
     val p = LocalPalette.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 2.dp),
+        modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 2.dp),
     ) {
         TopWord("BACKLOG", area == Area.BACKLOG, wordmark = true) { onSelect(Area.BACKLOG) }
         Text("|", style = Type.title3, color = p.separator, modifier = Modifier.padding(horizontal = 10.dp))
         TopWord("Correo", area == Area.MAIL, wordmark = false) { onSelect(Area.MAIL) }
+        Spacer(Modifier.weight(1f))
+        EventsButton(unread, onEvents)
+        SettingsButton(onTap = onSettings, onHold = onAudit)
     }
 }
 

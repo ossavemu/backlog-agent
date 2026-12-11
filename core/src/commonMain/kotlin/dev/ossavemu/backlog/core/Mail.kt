@@ -514,7 +514,7 @@ class MailHubClient(private val http: HttpClient, private val config: MacConfig)
 
     /** Uploads sent emails; the hub stores each id once. */
     suspend fun upload(records: List<MailRecord>): Int {
-        if (!config.isComplete) throw TaskSourceException("Falta configurar el Mac (URL y token)")
+        if (!config.isComplete) throw TaskSourceException("Falta el token del celular en Ajustes, o el Mac no está en tu Wi-Fi")
         return http.post("$base/v1/mail/log") {
             bearerAuth(config.token)
             contentType(ContentType.Application.Json)
@@ -547,7 +547,7 @@ class MailHubClient(private val http: HttpClient, private val config: MacConfig)
 
     /** Fetches the mail keys from the Mac's Key Vault, once, to store them behind the fingerprint. */
     suspend fun credentials(): MailSecrets {
-        if (!config.isComplete) throw TaskSourceException("Falta configurar el Mac (URL y token)")
+        if (!config.isComplete) throw TaskSourceException("Falta el token del celular en Ajustes, o el Mac no está en tu Wi-Fi")
         return http.get("$base/v1/mail/credentials") { bearerAuth(config.token) }.ensureOk("Traer las llaves de correo del Mac").body()
     }
 }

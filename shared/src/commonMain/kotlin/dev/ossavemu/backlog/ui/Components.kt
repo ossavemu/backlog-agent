@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -71,10 +72,14 @@ fun StatusRail(stage: Stage, pending: Boolean, modifier: Modifier = Modifier, se
     val p = LocalPalette.current
     val filled = stage.ordinal + 1
     val shades = listOf(p.sepiaSoft, androidx.compose.ui.graphics.lerp(p.sepiaSoft, p.sepia, 0.55f), p.sepia, p.sepiaDeep)
-    val pulse = if (pending) {
+    // Read in the draw phase only, so the breathing redraws one capsule instead of recomposing the row.
+    val pulse: () -> Float = if (pending) {
         val t = rememberInfiniteTransition(label = "rail")
-        t.animateFloat(0.35f, 1f, infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "pulse").value
-    } else 1f
+        val a = t.animateFloat(0.35f, 1f, infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "pulse")
+        ({ a.value })
+    } else {
+        { 1f }
+    }
     val label = stage.label()
     Row(
         horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -86,7 +91,7 @@ fun StatusRail(stage: Stage, pending: Boolean, modifier: Modifier = Modifier, se
                     .width(segment)
                     .height(thickness)
                     .clip(CircleShape)
-                    .alpha(if (pending && i == filled - 1) pulse else 1f)
+                    .graphicsLayer { if (pending && i == filled - 1) alpha = pulse() }
                     .background(
                         when {
                             stage == Stage.DONE -> p.label
@@ -117,11 +122,34 @@ fun GroupCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.()
         modifier
             .padding(horizontal = 16.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(CardRadius))
             .background(p.cell),
         content = content,
     )
 }
+
+/**
+ * One row's slice of a grouped card, for lazy lists: round corners only at the group's ends and a
+ * divider above every row but the first. Looks like [GroupCard] but lets each row be its own item.
+ */
+@Composable
+fun CardSlice(first: Boolean, last: Boolean, modifier: Modifier = Modifier, divider: Dp = 56.dp, content: @Composable () -> Unit) {
+    val p = LocalPalette.current
+    val top = if (first) CardRadius else 0.dp
+    val bottom = if (last) CardRadius else 0.dp
+    Column(
+        modifier
+            .padding(horizontal = 16.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom))
+            .background(p.cell),
+    ) {
+        if (!first) InsetDivider(divider)
+        content()
+    }
+}
+
+private val CardRadius = 14.dp
 
 @Composable
 fun InsetDivider(start: Dp = 56.dp) {

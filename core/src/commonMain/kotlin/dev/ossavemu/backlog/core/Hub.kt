@@ -149,19 +149,19 @@ class HubClient(private val http: HttpClient, private val config: MacConfig) {
     private val base = config.baseUrl.trimEnd('/')
 
     suspend fun sources(): List<SourceInfo> {
-        if (!config.isComplete) throw TaskSourceException("Falta configurar el Mac (URL y token)")
+        if (!config.isComplete) throw TaskSourceException("Falta el token del celular en Ajustes, o el Mac no está en tu Wi-Fi")
         return http.get("$base/v1/sources") { bearerAuth(config.token) }.ensureOk("Leer el hub").body()
     }
 
     /** Deletes every report in the hub (all devices see an empty feed). */
     suspend fun clearReports() {
-        if (!config.isComplete) throw TaskSourceException("Falta configurar el Mac (URL y token)")
+        if (!config.isComplete) throw TaskSourceException("Falta el token del celular en Ajustes, o el Mac no está en tu Wi-Fi")
         http.delete("$base/v1/reports") { bearerAuth(config.token) }.ensureOk("Borrar los avances")
     }
 
     /** Reports with an id above [after], newest first. */
     suspend fun reports(after: Long = 0, limit: Int = 50): List<Report> {
-        if (!config.isComplete) throw TaskSourceException("Falta configurar el Mac (URL y token)")
+        if (!config.isComplete) throw TaskSourceException("Falta el token del celular en Ajustes, o el Mac no está en tu Wi-Fi")
         return http.get("$base/v1/reports") {
             bearerAuth(config.token)
             parameter("after", after)

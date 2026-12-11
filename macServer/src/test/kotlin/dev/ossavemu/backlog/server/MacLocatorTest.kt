@@ -52,6 +52,12 @@ class MacLocatorTest {
     }
 
     @Test
+    fun withoutAUsableSavedAddressItSearchesThePhonesOwnNetwork() = runBlocking {
+        val noAddress = MacConfig("http://mac.local:$port", "right-token")
+        assertEquals("http://127.0.0.1:$port", locator.relocate(noAddress, nearby = listOf("127.0.0.5")))
+    }
+
+    @Test
     fun namesAndIncompleteSettingsAreNotScanned() = runBlocking {
         assertNull(locator.relocate(MacConfig("http://mac.local:$port", "right-token")))
         assertNull(locator.relocate(MacConfig("", "")))

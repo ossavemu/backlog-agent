@@ -14,10 +14,6 @@ import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
 import kotlinx.coroutines.Dispatchers
 import java.io.File
-import java.nio.file.Files
-import java.nio.file.attribute.PosixFilePermissions
-import java.security.SecureRandom
-import java.util.Base64
 import java.util.Properties
 
 internal val MAC_SEED = listOf(
@@ -32,7 +28,7 @@ fun main() {
     val port = env["MAC_SERVER_PORT"]?.toIntOrNull() ?: 8790
     val dataDir = File(System.getProperty("user.home"), ".local/share/backlog-agent").apply { mkdirs() }
     val dbFile = env["MAC_DB_PATH"]?.takeIf { it.isNotBlank() }?.let(::File) ?: File(dataDir, "mac-tasks.db")
-    val agentToken = env["AGENT_TOKEN"]?.takeIf { it.length >= 24 } ?: agentTokenFile(File(dataDir, "agent-token"))
+    val agentToken = env["AGENT_TOKEN"]?.takeIf { it.length >= 24 } ?: secretFile(File(dataDir, "agent-token"))
 
     val taskDb = TaskDb(JdbcSqliteDriver("jdbc:sqlite:${dbFile.absolutePath}", Properties(), TaskDb.Schema))
     val hubDb = HubDb(JdbcSqliteDriver("jdbc:sqlite:${File(dataDir, "hub.db").absolutePath}", Properties(), HubDb.Schema))
@@ -63,17 +59,26 @@ fun main() {
     println("Mailbox questions via Claude Code: ${if (hub.mailbox != null) "on" else "off"}")
     println("Listening on 0.0.0.0:$port")
 
-    embeddedServer(CIO, port = port, host = "0.0.0.0") { hubModule(hub) }.start(wait = true)
-}
-
-/** Reads the agent token from [file], creating it (owner-only, 0600) on first run. */
-private fun agentTokenFile(file: File): String {
-    if (!file.exists()) {
-        val bytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
-        file.writeText(Base64.getUrlEncoder().withoutPadding().encodeToString(bytes))
-        Files.setPosixFilePermissions(file.toPath(), PosixFilePermissions.fromString("rw-------"))
+    // Away from home: off unless HUB_TUNNEL=on. A second listener, on loopback only, serves the
+    // Cloudflare quick tunnel; it also asks for the remote key. The pairing link (address + key)
+    // goes to an owner-only file and is never printed.
+    if (env["HUB_TUNNEL"] == "on") {
+        val tunnelPort = env["HUB_TUNNEL_PORT"]?.toIntOrNull() ?: (port + 1)
+        val key = secretFile(File(dataDir, "remote-key"))
+        val gate = RemoteGate(key)
+        val linkFile = File(dataDir, "remote-link")
+        embeddedServer(CIO, port = tunnelPort, host = "127.0.0.1") {
+            remoteGate(gate, hub.audit)
+            hubModule(hub)
+        }.start(wait = false)
+        QuickTunnel(tunnelPort) { url ->
+            writePrivate(linkFile, pairingLink(url, key))
+            println("Tunnel up at a new address; pairing link saved to ${linkFile.absolutePath} (value never printed)")
+        }.start()
+        println("Tunnel listener on 127.0.0.1:$tunnelPort")
     }
-    return file.readText().trim()
+
+    embeddedServer(CIO, port = port, host = "0.0.0.0") { hubModule(hub) }.start(wait = true)
 }
 
 /** Minimal KEY=VALUE reader; real environment variables win over the file. */

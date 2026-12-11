@@ -47,7 +47,12 @@ android {
             envKeys.forEach { buildConfigField("String", it, env(it)) }
         }
         getByName("release") {
-            isMinifyEnabled = false
+            // R8 shrinks and optimizes the code; Compose runs several times faster than in debug.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Personal app, installed by adb over the debug build: same key, so the update keeps its data.
+            signingConfig = signingConfigs.getByName("debug")
             envKeys.forEach { buildConfigField("String", it, "\"\"") }
         }
     }

@@ -143,11 +143,16 @@ fun FilterTile(
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Text(count, color = fg, fontSize = 26.sp, lineHeight = 28.sp, fontWeight = FontWeight.Light)
-        Text(
+        // Shrinks to fit instead of cutting the word: fonts are wider on some platforms (iOS).
+        androidx.compose.foundation.text.BasicText(
             label.uppercase(),
-            color = if (selected) Color.White.copy(alpha = 0.78f) else p.label2,
-            style = Type.caption.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp),
+            style = Type.caption.copy(
+                color = if (selected) Color.White.copy(alpha = 0.78f) else p.label2,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.sp,
+            ),
             maxLines = 1,
+            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = Type.caption.fontSize),
         )
         Box(Modifier.fillMaxWidth().height(2.dp).clip(RoundedCornerShape(1.dp)).background(if (selected) Color.White.copy(alpha = 0.22f) else p.fill)) {
             Box(Modifier.fillMaxWidth(moving.coerceIn(0f, 1f)).height(2.dp).background(if (selected) Color.White.copy(alpha = 0.85f) else p.sepia))

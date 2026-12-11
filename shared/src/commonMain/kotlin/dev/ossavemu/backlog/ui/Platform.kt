@@ -26,3 +26,6 @@ expect fun SystemBack(enabled: Boolean, onBack: () -> Unit)
 
 /** Records a UI action in the phone's audit log (provided by the app root; a no-op in previews). */
 val LocalRecord = androidx.compose.runtime.staticCompositionLocalOf<(action: String, target: String?) -> Unit> { { _, _ -> } }
+
+/** This device's IPv4 addresses on its local networks (Wi-Fi), where the Mac hub is looked for. */
+expect fun localIpv4Addresses(): List<String>

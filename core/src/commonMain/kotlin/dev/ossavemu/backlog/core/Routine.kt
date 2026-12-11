@@ -107,7 +107,7 @@ class RoutineClient(private val http: HttpClient, private val config: MacConfig)
     private val base = config.baseUrl.trimEnd('/')
 
     private fun check() {
-        if (!config.isComplete) throw TaskSourceException("Falta configurar el Mac (URL y token)")
+        if (!config.isComplete) throw TaskSourceException("Falta el token del celular en Ajustes, o el Mac no está en tu Wi-Fi")
     }
 
     override suspend fun list(): List<Routine> {

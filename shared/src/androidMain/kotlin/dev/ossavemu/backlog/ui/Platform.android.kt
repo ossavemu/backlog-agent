@@ -99,3 +99,14 @@ private suspend fun readDocuments(context: Context, uris: List<Uri>): PickedDocu
 
 @Composable
 actual fun SystemBack(enabled: Boolean, onBack: () -> Unit) = androidx.activity.compose.BackHandler(enabled, onBack)
+
+actual fun localIpv4Addresses(): List<String> = try {
+    java.net.NetworkInterface.getNetworkInterfaces().toList()
+        .filter { it.isUp && !it.isLoopback }
+        .flatMap { it.inetAddresses.toList() }
+        .filterIsInstance<java.net.Inet4Address>()
+        .filter { it.isSiteLocalAddress }
+        .mapNotNull { it.hostAddress }
+} catch (e: java.net.SocketException) {
+    emptyList()
+}

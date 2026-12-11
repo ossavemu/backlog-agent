@@ -1,6 +1,5 @@
 package dev.ossavemu.backlog.ui
 
-import androidx.compose.animation.animateContentSize
 import dev.ossavemu.backlog.core.ref
 import dev.ossavemu.backlog.core.refs
 import dev.ossavemu.backlog.core.latestReportByRef
@@ -31,6 +30,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -85,8 +85,6 @@ fun TasksScreen(
     state: StoreState,
     creating: Boolean,
     onCreating: (Boolean) -> Unit,
-    unread: Int,
-    onEvents: () -> Unit,
 ) {
     val p = LocalPalette.current
     val store = container.store
@@ -103,20 +101,26 @@ fun TasksScreen(
     val focus by container.focusRef.collectAsState()
     var detail by remember { mutableStateOf<TaskItem?>(null) }
     var confirmJiraDelete by remember { mutableStateOf<TaskItem?>(null) }
-    var settingsOpen by remember { mutableStateOf(false) }
-    var auditOpen by remember { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(Clock.System.now().toEpochMilliseconds()) }
     LaunchedEffect(Unit) { while (true) { delay(15_000); now = Clock.System.now().toEpochMilliseconds() } }
 
     val kinds = filter.kind?.let { listOf(it) } ?: SourceKind.entries
+    // Lists are derived once per change of the data, not on every recomposition.
     // Open work only: a task moved to done leaves this list at once and lives in Finalizadas.
-    val rows = kinds.flatMap { state.sources.getValue(it).rows }.filter { stageOf(it.item.status) != Stage.DONE }
+    val rows = remember(state.sources, kinds) {
+        kinds.flatMap { state.sources.getValue(it).rows }.filter { stageOf(it.item.status) != Stage.DONE }
+    }
     // Finished: what each source reports as done, plus tasks just finished here (the source may lag).
-    val doneRows = kinds.flatMap { k ->
-        val src = state.sources.getValue(k)
-        val justDone = src.rows.filter { stageOf(it.item.status) == Stage.DONE }
-        justDone + src.done.filter { d -> justDone.none { it.item.id == d.id } }.map { TaskRow(it) }
-    }.sortedByDescending { it.item.updatedAt }
+    val doneRows = remember(state.sources, kinds) {
+        kinds.flatMap { k ->
+            val src = state.sources.getValue(k)
+            val justDone = src.rows.filter { stageOf(it.item.status) == Stage.DONE }
+            justDone + src.done.filter { d -> justDone.none { it.item.id == d.id } }.map { TaskRow(it) }
+        }.sortedByDescending { it.item.updatedAt }
+    }
+    val byStage = remember(rows) {
+        rows.groupBy { stageOf(it.item.status) }.mapValues { (_, v) -> v.sortedByDescending { it.item.updatedAt } }
+    }
     val refreshing = kinds.any { state.sources.getValue(it).let { s -> if (showDone) s.doneLoading else s.loading } }
     LaunchedEffect(showDone, filter) { if (showDone) kinds.forEach(store::refreshDone) }
 
@@ -142,16 +146,6 @@ fun TasksScreen(
         modifier = Modifier.fillMaxSize(),
     ) {
         LazyColumn(contentPadding = PaddingValues(bottom = BottomBarSpace), modifier = Modifier.fillMaxSize()) {
-            item("header") {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(start = 20.dp, end = 8.dp, top = 8.dp),
-                ) {
-                    Text("Tareas", style = Type.largeTitle, color = p.label, modifier = Modifier.weight(1f))
-                    EventsButton(unread, onEvents)
-                    SettingsButton(onTap = { settingsOpen = true }, onHold = { auditOpen = true })
-                }
-            }
             item("tiles") {
                 FilterRow {
                     ListFilter.entries.forEach { f ->
@@ -199,29 +193,28 @@ fun TasksScreen(
                 }
             }
             if (showDone && doneRows.isNotEmpty()) {
-                item("done") {
-                    GroupCard(Modifier.padding(top = 8.dp).animateContentSize()) {
-                        doneRows.forEachIndexed { i, row ->
-                            if (i > 0) InsetDivider()
-                            SwipeRow(
-                                row = row,
-                                claude = claudeByRef[row.item.ref],
-                                now = now,
-                                onAdvance = {},
-                                onDelete = { requestDelete(row.item) },
-                                onOpen = { detail = row.item },
-                                onCopy = {
-                                    copy(taskPrompt(row.item))
-                                    record("copy_task_prompt", row.item.ref.toString())
-                                },
-                            )
-                        }
+                item("done-top") { Spacer(Modifier.height(8.dp)) }
+                // One lazy item per task, so scrolling lays out only the rows on screen.
+                itemsIndexed(doneRows, key = { _, row -> "done-${row.item.source}-${row.item.id}" }) { i, row ->
+                    CardSlice(first = i == 0, last = i == doneRows.lastIndex) {
+                        SwipeRow(
+                            row = row,
+                            claude = claudeByRef[row.item.ref],
+                            now = now,
+                            onAdvance = {},
+                            onDelete = { requestDelete(row.item) },
+                            onOpen = { detail = row.item },
+                            onCopy = {
+                                copy(taskPrompt(row.item))
+                                record("copy_task_prompt", row.item.ref.toString())
+                            },
+                        )
                     }
                 }
             }
             // Accordion per stage, active work first; inside each, newest change first.
             if (!showDone) STAGE_ORDER.forEach { stage ->
-                val inStage = rows.filter { stageOf(it.item.status) == stage }.sortedByDescending { it.item.updatedAt }
+                val inStage = byStage[stage].orEmpty()
                 if (inStage.isNotEmpty()) {
                     val open = stage.name !in collapsed.split(',')
                     item("h-$stage") {
@@ -231,23 +224,20 @@ fun TasksScreen(
                         }
                     }
                     if (open) {
-                        item("c-$stage") {
-                            GroupCard(Modifier.animateContentSize()) {
-                                inStage.forEachIndexed { i, row ->
-                                    if (i > 0) InsetDivider()
-                                    SwipeRow(
-                                        row = row,
-                                        claude = claudeByRef[row.item.ref],
-                                        now = now,
-                                        onAdvance = { scope.launch { store.advance(row.item) } },
-                                        onDelete = { requestDelete(row.item) },
-                                        onOpen = { detail = row.item },
-                                        onCopy = {
-                                            copy(taskPrompt(row.item))
-                                            record("copy_task_prompt", row.item.ref.toString())
-                                        },
-                                    )
-                                }
+                        itemsIndexed(inStage, key = { _, row -> "$stage-${row.item.source}-${row.item.id}" }) { i, row ->
+                            CardSlice(first = i == 0, last = i == inStage.lastIndex) {
+                                SwipeRow(
+                                    row = row,
+                                    claude = claudeByRef[row.item.ref],
+                                    now = now,
+                                    onAdvance = { scope.launch { store.advance(row.item) } },
+                                    onDelete = { requestDelete(row.item) },
+                                    onOpen = { detail = row.item },
+                                    onCopy = {
+                                        copy(taskPrompt(row.item))
+                                        record("copy_task_prompt", row.item.ref.toString())
+                                    },
+                                )
                             }
                         }
                     }
@@ -302,12 +292,6 @@ fun TasksScreen(
                 store.create(kind, task)
             },
         )
-    }
-    if (settingsOpen) {
-        SettingsSheet(container, onDismiss = { settingsOpen = false })
-    }
-    if (auditOpen) {
-        AuditSheet(container.audit, onDismiss = { auditOpen = false })
     }
 }
 

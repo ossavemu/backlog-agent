@@ -10,6 +10,13 @@ import dev.ossavemu.backlog.core.MailboxTools
 import dev.ossavemu.backlog.core.GraphDirectory
 import dev.ossavemu.backlog.core.MacUnavailable
 import dev.ossavemu.backlog.core.MacLocator
+import dev.ossavemu.backlog.core.MacConfig
+import dev.ossavemu.backlog.core.REMOTE_KEY_HEADER
+import dev.ossavemu.backlog.core.parsePairingLink
+import io.ktor.client.plugins.HttpSend
+import io.ktor.client.plugins.plugin
+import io.ktor.http.Url
+import kotlin.concurrent.Volatile
 import dev.ossavemu.backlog.core.STYLE_QUESTION
 import io.ktor.client.request.get
 import dev.ossavemu.backlog.core.MailAudit
@@ -94,10 +101,32 @@ class BacklogContainer(driver: SqlDriver, private val kv: KeyValueStore, default
     private val http = newHttpClient()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val settings = SettingsStore(kv, defaults)
+
+    /** True while the hub is reached through its tunnel (the phone is away from home). */
+    @Volatile private var away = false
+
+    /** The hub as reached now: on the Wi-Fi by default, through the paired tunnel when away. */
+    fun macConfig(): MacConfig {
+        val s = settings.load()
+        return if (away && s.remoteOn && s.remoteUrl.isNotBlank()) MacConfig(s.remoteUrl, s.macToken) else s.mac
+    }
+
+    init {
+        // Requests to the paired tunnel carry the remote key; nothing else ever does.
+        http.plugin(HttpSend).intercept { request ->
+            val s = settings.load()
+            if (s.remoteOn && s.remoteKey.isNotBlank() && request.url.host == remoteHost(s) && !request.headers.contains(REMOTE_KEY_HEADER)) {
+                request.headers.append(REMOTE_KEY_HEADER, s.remoteKey)
+            }
+            execute(request)
+        }
+    }
+
+    private fun remoteHost(s: AppSettings): String? = runCatching { Url(s.remoteUrl).host }.getOrNull()
     val audit = AuditLog(db, actor = "phone", io = Dispatchers.IO)
 
     /** Photos are compiled by the hub on the Mac, then stored here (phone) or uploaded (Jira). */
-    private val compiler = HubImageCompiler(http) { settings.load().mac }
+    private val compiler = HubImageCompiler(http) { macConfig() }
     private val phoneRaw = SqlTaskSource(db, SourceKind.PHONE, Dispatchers.IO, PHONE_SEED, compiler)
     private val phone: TaskSource = AuditedTaskSource(phoneRaw, audit)
     private var current: Map<SourceKind, TaskSource> = build()
@@ -106,10 +135,21 @@ class BacklogContainer(driver: SqlDriver, private val kv: KeyValueStore, default
         scope = scope,
         sources = { current },
         // Before showing the phone's tasks, apply what Claude queued in the hub and upload a snapshot.
-        beforeRefresh = { kind -> if (kind == SourceKind.PHONE) syncPhone() },
+        // Before the Mac's tasks, check the route (Wi-Fi or tunnel); before the phone's, apply what
+        // Claude queued in the hub and upload a snapshot.
+        beforeRefresh = { kind ->
+            when (kind) {
+                SourceKind.MAC -> ensureMac()
+                SourceKind.PHONE -> {
+                    ensureMac()
+                    syncPhone()
+                }
+                SourceKind.JIRA -> Unit
+            }
+        },
     )
 
-    fun hub() = HubClient(http, settings.load().mac)
+    fun hub() = HubClient(http, macConfig())
 
     /** Claude's progress reports, read from the hub. */
     val reports = ReportFeed(
@@ -132,7 +172,7 @@ class BacklogContainer(driver: SqlDriver, private val kv: KeyValueStore, default
     /** Whether the last mailbox question reached the Mac; null until one is asked. */
     val macMailbox = MutableStateFlow<Boolean?>(null)
     private suspend fun askMac(question: String): String = try {
-        MailHubClient(http, settings.load().mac).ask(question).also { macMailbox.value = true }
+        MailHubClient(http, macConfig()).ask(question).also { macMailbox.value = true }
     } catch (e: MacUnavailable) {
         macMailbox.value = false
         throw e
@@ -165,28 +205,65 @@ class BacklogContainer(driver: SqlDriver, private val kv: KeyValueStore, default
     private var lastSearch = 0L
 
     /**
-     * True when the hub answers. When it does not, looks for it on the same network (the router may
-     * have given the Mac a new address) and, if found, saves the new URL so nobody has to type it.
+     * True when the hub answers. When it does not, or no address was ever saved, looks for it on the
+     * saved address's network and on this phone's Wi-Fi, and saves the URL it finds: nobody types it.
      * A failed search is not repeated for a minute.
      */
     suspend fun ensureMac(): Boolean = locating.withLock {
         val s = settings.load()
-        if (!s.mac.isComplete) return@withLock false
-        if (locator.answers(s.mac)) return@withLock true
+        if (s.macToken.isBlank()) return@withLock false
+        // Home first: the Wi-Fi address, as always.
+        if (s.mac.isComplete && locator.answers(s.mac)) {
+            route(away = false)
+            return@withLock true
+        }
+        // Away: the paired tunnel, when it is switched on.
+        if (s.remoteOn && s.remoteUrl.isNotBlank() && locator.answers(MacConfig(s.remoteUrl, s.macToken), MacLocator.REMOTE_PROBE_MILLIS)) {
+            route(away = true)
+            return@withLock true
+        }
         val now = Clock.System.now().toEpochMilliseconds()
         if (now - lastSearch < MAC_SEARCH_PAUSE_MILLIS) return@withLock false
         lastSearch = now
-        val found = locator.relocate(s.mac)
+        val found = locator.relocate(s.mac, nearby = localIpv4Addresses())
         if (found == null) {
             audit.record("APP", "mac_search", detail = "not found")
             return@withLock false
         }
         settings.save(s.copy(macUrl = found))
+        away = false
         current = build()
         lastSearch = 0L
         audit.record("APP", "mac_relocated", detail = "the Mac answered at a new address")
         store.refreshAll()
         true
+    }
+
+    /** Switches between the Wi-Fi and the tunnel; rebuilds the sources only when the route changes. */
+    private suspend fun route(away: Boolean) {
+        if (this.away == away) return
+        this.away = away
+        current = build()
+        audit.record("APP", "mac_route", detail = if (away) "tunnel" else "local")
+        store.refreshAll()
+    }
+
+    /**
+     * Pairs the tunnel from the link the hub wrote: checks that the Mac answers through it with this
+     * phone's token and the link's key, then saves it and switches the tunnel on. Returns why not, or null.
+     */
+    suspend fun pairRemote(link: String): String? {
+        val pairing = parsePairingLink(link) ?: return "Ese link no sirve: debe ser https://…trycloudflare.com#k=…"
+        val s = settings.load()
+        if (s.macToken.isBlank()) return "Primero pon el token del celular"
+        if (!locator.answers(MacConfig(pairing.url, s.macToken), MacLocator.REMOTE_PROBE_MILLIS, pairing.key)) {
+            audit.record("APP", "remote_pair", error = TaskSourceException("no answer"))
+            return "El Mac no respondió por ese link. ¿Está el túnel encendido?"
+        }
+        settings.save(s.copy(remoteOn = true, remoteUrl = pairing.url, remoteKey = pairing.key))
+        audit.record("APP", "remote_pair", detail = "paired")
+        ensureMac()
+        return null
     }
 
     /** After a fingerprint: opens the stored keys. */
@@ -206,7 +283,7 @@ class BacklogContainer(driver: SqlDriver, private val kv: KeyValueStore, default
     /** After a fingerprint: brings the keys from the Mac's Key Vault once and seals them. */
     suspend fun fetchMailKeys() {
         try {
-            val keys = MailHubClient(http, settings.load().mac).credentials()
+            val keys = MailHubClient(http, macConfig()).credentials()
             withContext(Dispatchers.Default) { mailVault.store(keys) }
             mailKeys = keys
             mailUnlocked.value = true
@@ -269,9 +346,9 @@ class BacklogContainer(driver: SqlDriver, private val kv: KeyValueStore, default
 
     /** Pushes sent mail to the hub; when the Mac is off it waits for the next sync. */
     suspend fun syncMail() {
-        if (!settings.load().mac.isComplete) return
+        if (!macConfig().isComplete) return
         try {
-            val n = syncMailLog(mailLog, MailHubClient(http, settings.load().mac))
+            val n = syncMailLog(mailLog, MailHubClient(http, macConfig()))
             if (n > 0) audit.record("MAIL", "log_sync", detail = "records=$n")
         } catch (e: CancellationException) {
             throw e
@@ -281,7 +358,7 @@ class BacklogContainer(driver: SqlDriver, private val kv: KeyValueStore, default
     }
 
     /** Crons of the remote Claude session, edited here and applied by the session's poller. */
-    val routines = RoutineBoard(scope, { AuditedRoutineApi(RoutineClient(http, settings.load().mac), audit) })
+    val routines = RoutineBoard(scope, { AuditedRoutineApi(RoutineClient(http, macConfig()), audit) })
 
     /** Deletes Claude's reports in the hub; recorded in the phone's audit log. Throws on failure. */
     suspend fun clearReports() {
@@ -372,7 +449,7 @@ class BacklogContainer(driver: SqlDriver, private val kv: KeyValueStore, default
     }
 
     /** Alarms the phone fires; [alarmHost] hands them to the OS scheduler. */
-    val alarms = AlarmBoard(scope, { AlarmClient(http, settings.load().mac) })
+    val alarms = AlarmBoard(scope, { AlarmClient(http, macConfig()) })
 
     /** Set by the platform: schedules [Alarm]s with the OS and rings them. */
     var alarmHost: AlarmHost? = null
@@ -420,7 +497,7 @@ class BacklogContainer(driver: SqlDriver, private val kv: KeyValueStore, default
         listener = scope.launch {
             var seen = 0L
             while (isActive) {
-                val mac = settings.load().mac
+                val mac = macConfig()
                 if (!mac.isComplete) {
                     delay(LISTEN_RETRY_MILLIS)
                     continue
@@ -457,7 +534,7 @@ class BacklogContainer(driver: SqlDriver, private val kv: KeyValueStore, default
     }
 
     suspend fun syncAlarms() {
-        if (!settings.load().mac.isComplete) return
+        if (!macConfig().isComplete) return
         alarms.refresh()
         val st = alarms.state.value
         // Never let a failed read unschedule everything: only hand over a list the hub gave us.
@@ -467,7 +544,7 @@ class BacklogContainer(driver: SqlDriver, private val kv: KeyValueStore, default
     /** Called by the platform after an occurrence rang: tell the hub, then resync the queue. */
     suspend fun alarmFired(id: String, at: Long) {
         try {
-            AlarmClient(http, settings.load().mac).fired(id, at)
+            AlarmClient(http, macConfig()).fired(id, at)
             audit.record("PHONE", "alarm_fired", id, "at=$at")
         } catch (e: CancellationException) {
             throw e
@@ -479,13 +556,13 @@ class BacklogContainer(driver: SqlDriver, private val kv: KeyValueStore, default
 
     /** One poll; notifies unless the user is already looking at the feed. Also used by the background worker. */
     suspend fun checkReports() {
-        if (!settings.load().mac.isComplete) return
+        if (!macConfig().isComplete) return
         val fresh = reports.poll()
         if (fresh.isNotEmpty() && !(foreground && viewingFeed)) notifier?.invoke(fresh)
     }
 
     private suspend fun syncPhone() {
-        val mac = settings.load().mac
+        val mac = macConfig()
         if (!mac.isComplete) return
         runCatching { PhoneSync(http, mac, phoneRaw, audit).sync() }
             .onFailure { audit.record("PHONE", "sync", error = it) }
@@ -495,7 +572,7 @@ class BacklogContainer(driver: SqlDriver, private val kv: KeyValueStore, default
         val s = settings.load()
         return mapOf(
             SourceKind.JIRA to AuditedTaskSource(JiraSource(http, s.jira, compiler), audit),
-            SourceKind.MAC to AuditedTaskSource(MacSource(http, s.mac), audit),
+            SourceKind.MAC to AuditedTaskSource(MacSource(http, macConfig()), audit),
             SourceKind.PHONE to phone,
         )
     }
@@ -513,9 +590,12 @@ class BacklogContainer(driver: SqlDriver, private val kv: KeyValueStore, default
             "jira_jql".takeIf { old.jiraJql != new.jiraJql },
             "mac_url".takeIf { old.macUrl != new.macUrl },
             "mac_token".takeIf { old.macToken != new.macToken },
+            "remote_on".takeIf { old.remoteOn != new.remoteOn },
+            "remote_link".takeIf { old.remoteUrl != new.remoteUrl || old.remoteKey != new.remoteKey },
         )
         audit.record("APP", "settings_saved", detail = "changed=${changed.joinToString()}")
         store.refreshAll()
+        if (old.macToken != new.macToken || old.remoteOn != new.remoteOn) ensureMac()
     }
 }
 

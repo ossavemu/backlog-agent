@@ -26,7 +26,7 @@ class MacSource(
     private val base = config.baseUrl.trimEnd('/')
 
     private fun HttpRequestBuilder.authed() {
-        if (!config.isComplete) throw TaskSourceException("Falta configurar el Mac (URL y token)")
+        if (!config.isComplete) throw TaskSourceException("Falta el token del celular en Ajustes, o el Mac no está en tu Wi-Fi")
         bearerAuth(config.token)
     }
 
