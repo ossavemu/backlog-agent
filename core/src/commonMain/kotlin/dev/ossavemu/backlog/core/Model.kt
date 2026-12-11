@@ -35,6 +35,8 @@ interface TaskSource {
     /** Statuses the task can move to from where it is now. */
     suspend fun statuses(id: String): List<String>
     suspend fun setStatus(id: String, status: String): TaskItem
+    /** Permanently deletes the task from its repository. */
+    suspend fun delete(id: String)
 }
 
 class TaskSourceException(message: String, cause: Throwable? = null) : Exception(message, cause)

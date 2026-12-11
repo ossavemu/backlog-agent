@@ -3,6 +3,7 @@ package dev.ossavemu.backlog.core
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -59,7 +60,7 @@ class JiraSource(
     override suspend fun create(task: NewTask): TaskItem {
         requireConfig()
         val title = task.title.trim()
-        if (title.isEmpty()) throw TaskSourceException("El titulo no puede estar vacio")
+        if (title.isEmpty()) throw TaskSourceException("El título no puede estar vacío")
         val issueTypeId = taskIssueTypeId()
         val me = myAccountId()
         val body = buildJsonObject {
@@ -84,13 +85,18 @@ class JiraSource(
 
     override suspend fun setStatus(id: String, status: String): TaskItem {
         val transition = transitions(id).firstOrNull { it.to.name == status || it.name == status }
-            ?: throw TaskSourceException("No hay transicion a \"$status\" para $id")
+            ?: throw TaskSourceException("No hay transición a \"$status\" para $id")
         http.post("$base/rest/api/3/issue/$id/transitions") {
             authed()
             contentType(ContentType.Application.Json)
             setBody(buildJsonObject { putJsonObject("transition") { put("id", transition.id) } })
         }.ensureOk("Cambiar estado en Jira")
         return get(id)
+    }
+
+    override suspend fun delete(id: String) {
+        requireConfig()
+        http.delete("$base/rest/api/3/issue/$id") { authed() }.ensureOk("Eliminar $id en Jira")
     }
 
     private suspend fun get(key: String): TaskItem =

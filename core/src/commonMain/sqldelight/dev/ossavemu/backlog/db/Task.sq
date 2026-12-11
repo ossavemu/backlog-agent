@@ -18,5 +18,8 @@ SELECT count(*) FROM task;
 insert:
 INSERT INTO task(id, title, description, status, updated_at) VALUES (?, ?, ?, ?, ?);
 
+deleteById:
+DELETE FROM task WHERE id = ?;
+
 updateStatus:
 UPDATE task SET status = ?, updated_at = ? WHERE id = ?;

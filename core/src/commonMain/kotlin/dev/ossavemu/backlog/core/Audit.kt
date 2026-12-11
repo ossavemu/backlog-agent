@@ -76,6 +76,9 @@ class AuditedTaskSource(
             delegate.setStatus(id, status)
         }
 
+    override suspend fun delete(id: String) =
+        logged("delete", target = id, detail = { "deleted" }) { delegate.delete(id) }
+
     private suspend fun <T> logged(
         action: String,
         target: String? = null,

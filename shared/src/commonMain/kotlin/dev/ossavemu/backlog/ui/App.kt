@@ -1,6 +1,9 @@
 package dev.ossavemu.backlog.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -24,6 +28,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,14 +50,19 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import dev.ossavemu.backlog.core.AuditEntry
+import dev.ossavemu.backlog.core.AuditLog
 import dev.ossavemu.backlog.core.NewTask
 import dev.ossavemu.backlog.core.SourceKind
 import dev.ossavemu.backlog.core.TaskItem
 import dev.ossavemu.backlog.core.TaskSource
+import kotlin.time.Clock
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
 fun App(container: BacklogContainer) {
@@ -78,6 +88,8 @@ private fun BacklogScreen(app: BacklogContainer) {
     var reloadKey by remember { mutableStateOf(0) }
     var showCreate by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showAudit by remember { mutableStateOf(false) }
+    var toDelete by remember { mutableStateOf<TaskItem?>(null) }
     var selected by remember { mutableStateOf<TaskItem?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
 
@@ -103,7 +115,7 @@ private fun BacklogScreen(app: BacklogContainer) {
                     title = { Text("Backlog") },
                     actions = {
                         IconButton(onClick = { reloadKey++ }) { Icon(Icons.Default.Refresh, "Recargar") }
-                        IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, "Ajustes") }
+                        SettingsButton(onTap = { showSettings = true }, onHold = { showAudit = true })
                     },
                 )
                 PrimaryTabRow(selectedTabIndex = tab.ordinal) {
@@ -162,7 +174,26 @@ private fun BacklogScreen(app: BacklogContainer) {
                 selected = null
                 run { source.setStatus(task.id, status) }
             },
+            onDelete = {
+                selected = null
+                toDelete = task
+            },
         )
+    }
+
+    toDelete?.let { task ->
+        ConfirmDeleteDialog(
+            task = task,
+            onDismiss = { toDelete = null },
+            onConfirm = {
+                toDelete = null
+                run { source.delete(task.id) }
+            },
+        )
+    }
+
+    if (showAudit) {
+        AuditDialog(app.audit, onDismiss = { showAudit = false })
     }
 
     if (showSettings) {
@@ -216,8 +247,8 @@ private fun CreateDialog(target: SourceKind, onDismiss: () -> Unit, onCreate: (N
         title = { Text("Nueva tarea en ${target.label}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(title, { title = it }, label = { Text("Titulo") }, singleLine = true)
-                OutlinedTextField(description, { description = it }, label = { Text("Descripcion") }, minLines = 3)
+                OutlinedTextField(title, { title = it }, label = { Text("Título") }, singleLine = true)
+                OutlinedTextField(description, { description = it }, label = { Text("Descripción") }, minLines = 3)
             }
         },
         confirmButton = {
@@ -234,6 +265,7 @@ private fun StatusDialog(
     onDismiss: () -> Unit,
     onOpen: (() -> Unit)?,
     onPick: (String) -> Unit,
+    onDelete: () -> Unit,
 ) {
     var options by remember { mutableStateOf<Load>(Load.Loading) }
     var statuses by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -254,10 +286,39 @@ private fun StatusDialog(
                         TextButton(onClick = { onPick(status) }) { Text("Mover a: $status") }
                     }
                 }
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                Row {
+                    onOpen?.let { open -> TextButton(onClick = open) { Text("Abrir en Jira") } }
+                    TextButton(onClick = onDelete) {
+                        Text("Eliminar", color = MaterialTheme.colorScheme.error)
+                    }
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Cerrar") } },
-        dismissButton = onOpen?.let { open -> { TextButton(onClick = open) { Text("Abrir en Jira") } } },
+    )
+}
+
+@Composable
+private fun ConfirmDeleteDialog(task: TaskItem, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val where = when (task.source) {
+        SourceKind.JIRA -> "Se eliminará ${task.id} en Jira para todo el equipo, con sus comentarios y adjuntos."
+        SourceKind.MAC -> "Se eliminará de la base de datos del Mac."
+        SourceKind.PHONE -> "Se eliminará de este celular."
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("¿Eliminar tarea?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(task.title, style = MaterialTheme.typography.bodyLarge)
+                Text("$where No se puede deshacer.")
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
     )
 }
 
@@ -289,4 +350,74 @@ private fun SettingsDialog(initial: AppSettings, onDismiss: () -> Unit, onSave: 
         confirmButton = { TextButton(onClick = { onSave(s) }) { Text("Guardar") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
     )
+}
+
+private const val AUDIT_HOLD_MILLIS = 5_000L
+
+/** Tap opens Settings; holding for 5 seconds opens the local audit log. */
+@Composable
+private fun SettingsButton(onTap: () -> Unit, onHold: () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(48.dp)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown()
+                    val up = withTimeoutOrNull(AUDIT_HOLD_MILLIS) { waitForUpOrCancellation() }
+                    when {
+                        up == null -> onHold() // still pressed after 5 s
+                        else -> onTap()
+                    }
+                }
+            },
+    ) {
+        Icon(Icons.Default.Settings, "Ajustes")
+    }
+}
+
+@Composable
+private fun AuditDialog(audit: AuditLog, onDismiss: () -> Unit) {
+    var entries by remember { mutableStateOf<List<AuditEntry>?>(null) }
+    LaunchedEffect(Unit) {
+        audit.record("APP", "audit_viewed")
+        entries = audit.latest(500)
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Auditoría del celular") },
+        text = {
+            val list = entries
+            if (list == null) {
+                CircularProgressIndicator()
+            } else {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(list, key = { it.id }) { e ->
+                        Column {
+                            Text(
+                                "${ago(e.at)} · ${e.source} · ${e.action} · ${e.outcome}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (e.outcome == "ok") MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
+                            )
+                            listOfNotNull(e.target, e.detail, e.error).forEach {
+                                Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 3)
+                            }
+                            HorizontalDivider(Modifier.padding(top = 6.dp))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cerrar") } },
+    )
+}
+
+private fun ago(at: Long): String {
+    val s = (Clock.System.now().toEpochMilliseconds() - at) / 1000
+    return when {
+        s < 60 -> "hace ${s}s"
+        s < 3600 -> "hace ${s / 60} min"
+        s < 86_400 -> "hace ${s / 3600} h"
+        else -> "hace ${s / 86_400} d"
+    }
 }

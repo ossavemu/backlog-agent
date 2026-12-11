@@ -14,6 +14,7 @@ import dev.ossavemu.backlog.db.TaskDb
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -93,6 +94,20 @@ class BacklogModuleTest {
             setBody(NewTask("   "))
         }
         assertEquals(HttpStatusCode.BadRequest, empty.status)
+    }
+
+    @Test
+    fun deleteRemovesTaskAndIsAudited() = testApplication {
+        val client = setUp()
+        val id = client.get("/tasks") { bearerAuth(token) }.body<List<TaskItem>>().first().id
+        assertEquals(HttpStatusCode.Unauthorized, client.delete("/tasks/$id").status)
+        assertEquals(HttpStatusCode.NoContent, client.delete("/tasks/$id") { bearerAuth(token) }.status)
+        val left: List<TaskItem> = client.get("/tasks") { bearerAuth(token) }.body()
+        assertTrue(left.none { it.id == id })
+        assertEquals(HttpStatusCode.BadRequest, client.delete("/tasks/$id") { bearerAuth(token) }.status)
+        val log: List<AuditEntry> = client.get("/audit") { bearerAuth(token) }.body()
+        assertEquals(listOf("delete:ok", "delete:error"), log.filter { it.action == "delete" }.reversed().map { "${it.action}:${it.outcome}" })
+        assertTrue(log.filter { it.action == "delete" }.all { it.target == id })
     }
 
     @Test

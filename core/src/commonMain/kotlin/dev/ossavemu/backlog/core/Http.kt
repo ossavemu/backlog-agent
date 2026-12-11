@@ -29,7 +29,7 @@ fun newHttpClient(): HttpClient = platformHttpClient {
 internal suspend fun HttpResponse.ensureOk(what: String): HttpResponse {
     if (!status.isSuccess()) {
         val body = runCatching { bodyAsText() }.getOrDefault("").take(300)
-        throw TaskSourceException("$what fallo: HTTP ${status.value} $body")
+        throw TaskSourceException("$what falló: HTTP ${status.value} $body")
     }
     return this
 }

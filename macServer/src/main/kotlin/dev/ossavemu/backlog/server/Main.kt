@@ -26,6 +26,7 @@ import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondText
+import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
@@ -82,6 +83,10 @@ fun Application.backlogModule(source: TaskSource, audit: AuditLog, token: String
             get("/tasks") { call.respond(source.list()) }
             get("/audit") { call.respond(audit.latest(call.request.queryParameters["limit"]?.toLongOrNull() ?: 200)) }
             post("/tasks") { call.respond(source.create(call.receive<NewTask>())) }
+            delete("/tasks/{id}") {
+                source.delete(call.parameters["id"]!!)
+                call.respond(HttpStatusCode.NoContent)
+            }
             get("/tasks/{id}/statuses") { call.respond(source.statuses(call.parameters["id"]!!)) }
             post("/tasks/{id}/status") {
                 call.respond(source.setStatus(call.parameters["id"]!!, call.receive<StatusChange>().status))

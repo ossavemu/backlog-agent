@@ -4,6 +4,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -40,6 +41,10 @@ class MacSource(
 
     override suspend fun statuses(id: String): List<String> =
         http.get("$base/tasks/${id.encodeURLPathPart()}/statuses") { authed() }.ensureOk("Leer estados").body()
+
+    override suspend fun delete(id: String) {
+        http.delete("$base/tasks/${id.encodeURLPathPart()}") { authed() }.ensureOk("Eliminar en el Mac")
+    }
 
     override suspend fun setStatus(id: String, status: String): TaskItem =
         http.post("$base/tasks/${id.encodeURLPathPart()}/status") {

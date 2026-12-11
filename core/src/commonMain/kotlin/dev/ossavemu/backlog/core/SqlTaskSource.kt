@@ -34,7 +34,7 @@ class SqlTaskSource(
 
     override suspend fun create(task: NewTask): TaskItem = withContext(io) {
         val title = task.title.trim()
-        if (title.isEmpty()) throw TaskSourceException("El titulo no puede estar vacio")
+        if (title.isEmpty()) throw TaskSourceException("El título no puede estar vacío")
         insert(task.copy(title = title))
     }
 
@@ -45,6 +45,14 @@ class SqlTaskSource(
         db.taskQueries.updateStatus(status, now(), id)
         db.taskQueries.selectById(id).executeAsOneOrNull()?.toItem()
             ?: throw TaskSourceException("No existe la tarea $id")
+    }
+
+    override suspend fun delete(id: String) = withContext(io) {
+        db.transaction {
+            db.taskQueries.selectById(id).executeAsOneOrNull()
+                ?: throw TaskSourceException("No existe la tarea $id")
+            db.taskQueries.deleteById(id)
+        }
     }
 
     private fun insert(task: NewTask): TaskItem {

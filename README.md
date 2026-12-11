@@ -11,6 +11,8 @@ three task repositories:
 
 For each task you can see its status and move it to another status (Jira uses the issue's
 workflow transitions; the local databases use Por hacer / En curso / Hecho).
+Tasks can be deleted from any source after an explicit confirmation (in Jira this deletes the
+issue for the whole team).
 
 Next step, planned: drive Claude Code on the Mac from the phone. See
 [docs/REMOTE-CONTROL.md](docs/REMOTE-CONTROL.md).
@@ -29,7 +31,8 @@ Both databases (phone and Mac) have an append-only `audit` table. Every action i
 reads, creates, status changes, failed calls, failed Mac logins, and settings changes (field
 names only, never values). The phone records the actions it performs on all three sources,
 Jira included; the Mac records what its server does. `GET /audit` on the Mac server returns
-the latest entries.
+the latest entries. On the phone, hold the settings (gear) icon for 5 seconds to open
+the local audit log; opening it is recorded too. Audit entries cannot be deleted.
 
 ## Setup
 
