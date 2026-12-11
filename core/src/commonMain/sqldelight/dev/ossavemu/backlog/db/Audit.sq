@@ -1,0 +1,25 @@
+-- Append-only log of every action the app or the Mac server performs.
+-- Never stores secrets (tokens, passwords).
+CREATE TABLE audit (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at INTEGER NOT NULL,
+    actor TEXT NOT NULL,
+    source TEXT NOT NULL,
+    action TEXT NOT NULL,
+    target TEXT,
+    detail TEXT,
+    outcome TEXT NOT NULL,
+    error TEXT
+);
+
+CREATE INDEX audit_at ON audit(at);
+
+record:
+INSERT INTO audit(at, actor, source, action, target, detail, outcome, error)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+latest:
+SELECT * FROM audit ORDER BY id DESC LIMIT ?;
+
+countAll:
+SELECT count(*) FROM audit;

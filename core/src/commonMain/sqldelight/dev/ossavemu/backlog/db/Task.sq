@@ -1,0 +1,22 @@
+CREATE TABLE task (
+    id TEXT NOT NULL PRIMARY KEY,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+selectAll:
+SELECT * FROM task ORDER BY updated_at DESC;
+
+selectById:
+SELECT * FROM task WHERE id = ?;
+
+countAll:
+SELECT count(*) FROM task;
+
+insert:
+INSERT INTO task(id, title, description, status, updated_at) VALUES (?, ?, ?, ?, ?);
+
+updateStatus:
+UPDATE task SET status = ?, updated_at = ? WHERE id = ?;

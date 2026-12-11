@@ -1,0 +1,50 @@
+package dev.ossavemu.backlog.core
+
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.get
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
+import io.ktor.http.encodeURLPathPart
+
+data class MacConfig(val baseUrl: String, val token: String) {
+    val isComplete get() = baseUrl.isNotBlank() && token.isNotBlank()
+}
+
+/** Tasks stored in SQLite on the Mac, served by the macServer module. */
+class MacSource(
+    private val http: HttpClient,
+    private val config: MacConfig,
+) : TaskSource {
+    override val kind = SourceKind.MAC
+    private val base = config.baseUrl.trimEnd('/')
+
+    private fun HttpRequestBuilder.authed() {
+        if (!config.isComplete) throw TaskSourceException("Falta configurar el Mac (URL y token)")
+        bearerAuth(config.token)
+    }
+
+    override suspend fun list(): List<TaskItem> =
+        http.get("$base/tasks") { authed() }.ensureOk("Leer tareas del Mac").body()
+
+    override suspend fun create(task: NewTask): TaskItem =
+        http.post("$base/tasks") {
+            authed()
+            contentType(ContentType.Application.Json)
+            setBody(task)
+        }.ensureOk("Crear en el Mac").body()
+
+    override suspend fun statuses(id: String): List<String> =
+        http.get("$base/tasks/${id.encodeURLPathPart()}/statuses") { authed() }.ensureOk("Leer estados").body()
+
+    override suspend fun setStatus(id: String, status: String): TaskItem =
+        http.post("$base/tasks/${id.encodeURLPathPart()}/status") {
+            authed()
+            contentType(ContentType.Application.Json)
+            setBody(StatusChange(status))
+        }.ensureOk("Cambiar estado en el Mac").body()
+}

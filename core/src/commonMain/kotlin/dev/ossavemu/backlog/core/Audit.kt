@@ -1,0 +1,95 @@
+package dev.ossavemu.backlog.core
+
+import dev.ossavemu.backlog.db.TaskDb
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlin.time.Clock
+
+@Serializable
+data class AuditEntry(
+    val id: Long,
+    val at: Long,
+    val actor: String,
+    val source: String,
+    val action: String,
+    val target: String?,
+    val detail: String?,
+    val outcome: String,
+    val error: String?,
+)
+
+/** Writes to the `audit` table of the database it is given. */
+class AuditLog(
+    private val db: TaskDb,
+    private val actor: String,
+    private val io: CoroutineDispatcher,
+) {
+    suspend fun record(
+        source: String,
+        action: String,
+        target: String? = null,
+        detail: String? = null,
+        error: Throwable? = null,
+    ) = withContext(io) {
+        db.auditQueries.record(
+            at = Clock.System.now().toEpochMilliseconds(),
+            actor = actor,
+            source = source,
+            action = action,
+            target = target,
+            detail = detail?.take(500),
+            outcome = if (error == null) "ok" else "error",
+            error = error?.let { (it.message ?: it::class.simpleName ?: "error").take(500) },
+        )
+    }
+
+    suspend fun latest(limit: Long = 200): List<AuditEntry> = withContext(io) {
+        db.auditQueries.latest(limit).executeAsList().map {
+            AuditEntry(it.id, it.at, it.actor, it.source, it.action, it.target, it.detail, it.outcome, it.error)
+        }
+    }
+}
+
+/**
+ * Records every call on [delegate] (reads included) in [audit], whether it succeeds or fails.
+ * Errors are rethrown unchanged after being recorded.
+ */
+class AuditedTaskSource(
+    private val delegate: TaskSource,
+    private val audit: AuditLog,
+) : TaskSource {
+    override val kind get() = delegate.kind
+    private val src get() = kind.name
+
+    override suspend fun list(): List<TaskItem> =
+        logged("list", detail = { "count=${it.size}" }) { delegate.list() }
+
+    override suspend fun create(task: NewTask): TaskItem =
+        logged("create", target = null, detail = { "id=${it.id} title=${it.title}" }) { delegate.create(task) }
+
+    override suspend fun statuses(id: String): List<String> =
+        logged("statuses", target = id, detail = { it.joinToString() }) { delegate.statuses(id) }
+
+    override suspend fun setStatus(id: String, status: String): TaskItem =
+        logged("set_status", target = id, detail = { "to=$status now=${it.status}" }, failDetail = "to=$status") {
+            delegate.setStatus(id, status)
+        }
+
+    private suspend fun <T> logged(
+        action: String,
+        target: String? = null,
+        detail: (T) -> String,
+        failDetail: String? = null,
+        block: suspend () -> T,
+    ): T {
+        val result = try {
+            block()
+        } catch (e: Throwable) {
+            audit.record(src, action, target, failDetail, e)
+            throw e
+        }
+        audit.record(src, action, target, detail(result))
+        return result
+    }
+}

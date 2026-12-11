@@ -1,0 +1,14 @@
+*.iml
+.kotlin
+.gradle
+**/build/
+local.properties
+.idea
+.vscode
+.DS_Store
+captures
+.externalNativeBuild
+.cxx
+# Secrets: never commit
+.env
+*.db
