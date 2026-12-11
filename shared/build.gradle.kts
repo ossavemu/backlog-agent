@@ -35,5 +35,11 @@ kotlin {
             // The system photo picker (no storage permission needed).
             implementation(libs.androidx.activity.compose)
         }
+        commonTest.dependencies {
+            implementation(libs.kotlin.test)
+        }
+        androidUnitTest.dependencies {
+            implementation(libs.kotlin.test)
+        }
     }
 }

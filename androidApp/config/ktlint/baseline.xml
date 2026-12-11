@@ -1,0 +1,188 @@
+<?xml version="1.0" encoding="utf-8"?>
+<baseline version="1.0">
+    <file name="build.gradle.kts">
+        <error line="11" column="14" source="standard:multiline-expression-wrapping" />
+        <error line="13" column="21" source="standard:if-else-wrapping" />
+        <error line="13" column="21" source="standard:multiline-if-else" />
+        <error line="20" column="1" source="standard:blank-line-before-declaration" />
+        <error line="34" column="50" source="standard:chain-method-continuation" />
+        <error line="34" column="56" source="standard:chain-method-continuation" />
+        <error line="38" column="46" source="standard:chain-method-continuation" />
+        <error line="38" column="52" source="standard:chain-method-continuation" />
+        <error line="39" column="52" source="standard:chain-method-continuation" />
+        <error line="39" column="58" source="standard:chain-method-continuation" />
+    </file>
+    <file name="src/main/kotlin/dev/ossavemu/backlog/app/AlarmNotifier.kt">
+        <error line="19" column="21" source="standard:class-signature" />
+        <error line="19" column="49" source="standard:class-signature" />
+        <error line="36" column="14" source="standard:function-signature" />
+        <error line="36" column="26" source="standard:function-signature" />
+        <error line="36" column="41" source="standard:function-signature" />
+        <error line="36" column="55" source="standard:function-signature" />
+        <error line="36" column="68" source="standard:function-signature" />
+        <error line="39" column="11" source="standard:if-else-wrapping" />
+        <error line="39" column="11" source="standard:multiline-if-else" />
+        <error line="40" column="20" source="standard:multiline-expression-wrapping" />
+        <error line="41" column="22" source="standard:argument-list-wrapping" />
+        <error line="45" column="9" source="standard:blank-line-before-declaration" />
+        <error line="45" column="20" source="standard:function-signature" />
+        <error line="45" column="39" source="standard:function-signature" />
+        <error line="45" column="54" source="standard:function-signature" />
+        <error line="45" column="70" source="standard:function-signature" />
+        <error line="45" column="74" source="standard:multiline-expression-wrapping" />
+        <error line="45" column="74" source="standard:function-signature" />
+        <error line="46" column="22" source="standard:argument-list-wrapping" />
+        <error line="56" column="17" source="standard:multiline-expression-wrapping" />
+        <error line="56" column="35" source="standard:chain-method-continuation" />
+    </file>
+    <file name="src/main/kotlin/dev/ossavemu/backlog/app/AlarmReceiver.kt">
+        <error line="15" column="28" source="standard:function-signature" />
+        <error line="15" column="46" source="standard:function-signature" />
+        <error line="15" column="60" source="standard:function-signature" />
+        <error line="30" column="22" source="standard:chain-method-continuation" />
+        <error line="30" column="27" source="standard:argument-list-wrapping" />
+        <error line="30" column="33" source="standard:argument-list-wrapping" />
+        <error line="30" column="37" source="standard:argument-list-wrapping" />
+        <error line="30" column="44" source="standard:argument-list-wrapping" />
+        <error line="30" column="50" source="standard:argument-list-wrapping" />
+        <error line="30" column="63" source="standard:argument-list-wrapping" />
+        <error line="30" column="79" source="standard:argument-list-wrapping" />
+        <error line="30" column="94" source="standard:argument-list-wrapping" />
+        <error line="30" column="110" source="standard:argument-list-wrapping" />
+        <error line="30" column="113" source="standard:argument-list-wrapping" />
+        <error line="30" column="119" source="standard:argument-list-wrapping" />
+        <error line="30" column="132" source="standard:function-literal" />
+        <error line="30" column="138" source="standard:binary-expression-wrapping" />
+        <error line="30" column="141" source="standard:max-line-length" />
+        <error line="30" column="144" source="standard:function-literal" />
+        <error line="30" column="145" source="standard:argument-list-wrapping" />
+    </file>
+    <file name="src/main/kotlin/dev/ossavemu/backlog/app/AlarmScheduler.kt">
+        <error line="19" column="22" source="standard:class-signature" />
+        <error line="19" column="50" source="standard:class-signature" />
+        <error line="32" column="14" source="standard:chain-method-continuation" />
+        <error line="45" column="13" source="standard:function-signature" />
+        <error line="45" column="23" source="standard:function-signature" />
+        <error line="45" column="33" source="standard:function-signature" />
+        <error line="45" column="50" source="standard:function-signature" />
+        <error line="46" column="22" source="standard:multiline-expression-wrapping" />
+        <error line="53" column="31" source="standard:chain-method-continuation" />
+        <error line="53" column="45" source="standard:argument-list-wrapping" />
+        <error line="53" column="54" source="standard:argument-list-wrapping" />
+        <error line="53" column="71" source="standard:argument-list-wrapping" />
+        <error line="53" column="79" source="standard:binary-expression-wrapping" />
+        <error line="53" column="79" source="standard:argument-list-wrapping" />
+        <error line="53" column="110" source="standard:binary-expression-wrapping" />
+        <error line="53" column="141" source="standard:max-line-length" />
+        <error line="53" column="144" source="standard:argument-list-wrapping" />
+        <error line="63" column="18" source="standard:multiline-expression-wrapping" />
+        <error line="64" column="22" source="standard:argument-list-wrapping" />
+        <error line="64" column="37" source="standard:argument-list-wrapping" />
+        <error line="71" column="19" source="standard:function-signature" />
+        <error line="71" column="31" source="standard:function-signature" />
+        <error line="71" column="39" source="standard:function-signature" />
+        <error line="76" column="26" source="standard:function-signature" />
+        <error line="76" column="38" source="standard:function-signature" />
+        <error line="76" column="46" source="standard:function-signature" />
+    </file>
+    <file name="src/main/kotlin/dev/ossavemu/backlog/app/BacklogApp.kt">
+        <error line="18" column="24" source="standard:multiline-expression-wrapping" />
+    </file>
+    <file name="src/main/kotlin/dev/ossavemu/backlog/app/BootReceiver.kt">
+        <error line="9" column="28" source="standard:function-signature" />
+        <error line="9" column="46" source="standard:function-signature" />
+        <error line="9" column="60" source="standard:function-signature" />
+    </file>
+    <file name="src/main/kotlin/dev/ossavemu/backlog/app/HubListenerService.kt">
+        <error line="27" column="31" source="standard:multiline-expression-wrapping" />
+        <error line="27" column="49" source="standard:chain-method-continuation" />
+        <error line="40" column="33" source="standard:function-signature" />
+        <error line="40" column="50" source="standard:function-signature" />
+        <error line="40" column="62" source="standard:function-signature" />
+        <error line="40" column="74" source="standard:function-signature" />
+    </file>
+    <file name="src/main/kotlin/dev/ossavemu/backlog/app/PairNotifier.kt">
+        <error line="19" column="20" source="standard:class-signature" />
+        <error line="19" column="48" source="standard:class-signature" />
+        <error line="20" column="1" source="standard:no-empty-first-line-in-class-body" />
+        <error line="22" column="23" source="standard:multiline-expression-wrapping" />
+        <error line="31" column="11" source="standard:if-else-wrapping" />
+        <error line="31" column="11" source="standard:multiline-if-else" />
+        <error line="32" column="20" source="standard:multiline-expression-wrapping" />
+        <error line="33" column="22" source="standard:argument-list-wrapping" />
+        <error line="37" column="17" source="standard:multiline-expression-wrapping" />
+        <error line="37" column="35" source="standard:chain-method-continuation" />
+    </file>
+    <file name="src/main/kotlin/dev/ossavemu/backlog/app/ReportNotifier.kt">
+        <error line="22" column="22" source="standard:class-signature" />
+        <error line="22" column="50" source="standard:class-signature" />
+        <error line="23" column="1" source="standard:no-empty-first-line-in-class-body" />
+        <error line="25" column="23" source="standard:multiline-expression-wrapping" />
+        <error line="35" column="11" source="standard:if-else-wrapping" />
+        <error line="35" column="11" source="standard:multiline-if-else" />
+        <error line="36" column="20" source="standard:multiline-expression-wrapping" />
+        <error line="37" column="22" source="standard:argument-list-wrapping" />
+        <error line="44" column="23" source="standard:multiline-expression-wrapping" />
+        <error line="44" column="41" source="standard:chain-method-continuation" />
+        <error line="57" column="20" source="standard:chain-method-continuation" />
+        <error line="69" column="34" source="standard:multiline-expression-wrapping" />
+        <error line="69" column="34" source="standard:function-signature" />
+    </file>
+    <file name="src/main/kotlin/dev/ossavemu/backlog/app/ReportWorker.kt">
+        <error line="14" column="20" source="standard:class-signature" />
+        <error line="14" column="38" source="standard:class-signature" />
+        <error line="14" column="62" source="standard:class-signature" />
+        <error line="24" column="27" source="standard:multiline-expression-wrapping" />
+    </file>
+    <file name="src/main/kotlin/dev/ossavemu/backlog/app/Ringer.kt">
+        <error line="30" column="14" source="standard:function-signature" />
+        <error line="30" column="32" source="standard:function-signature" />
+        <error line="30" column="50" source="standard:function-signature" />
+        <error line="36" column="21" source="standard:multiline-expression-wrapping" />
+        <error line="36" column="36" source="standard:chain-method-continuation" />
+        <error line="41" column="24" source="standard:multiline-expression-wrapping" />
+        <error line="46" column="22" source="standard:multiline-expression-wrapping" />
+    </file>
+    <file name="src/main/kotlin/dev/ossavemu/backlog/app/SnoozeReceiver.kt">
+        <error line="12" column="28" source="standard:function-signature" />
+        <error line="12" column="46" source="standard:function-signature" />
+        <error line="12" column="60" source="standard:function-signature" />
+        <error line="18" column="45" source="standard:argument-list-wrapping" />
+        <error line="18" column="61" source="standard:argument-list-wrapping" />
+        <error line="18" column="66" source="standard:argument-list-wrapping" />
+        <error line="18" column="82" source="standard:argument-list-wrapping" />
+        <error line="18" column="85" source="standard:argument-list-wrapping" />
+        <error line="18" column="97" source="standard:binary-expression-wrapping" />
+        <error line="18" column="118" source="standard:argument-list-wrapping" />
+        <error line="18" column="134" source="standard:argument-list-wrapping" />
+        <error line="18" column="141" source="standard:max-line-length" />
+        <error line="18" column="144" source="standard:argument-list-wrapping" />
+        <error line="33" column="45" source="standard:multiline-expression-wrapping" />
+        <error line="33" column="45" source="standard:function-signature" />
+        <error line="33" column="53" source="standard:chain-method-continuation" />
+        <error line="33" column="67" source="standard:chain-method-continuation" />
+    </file>
+    <file name="src/main/kotlin/dev/ossavemu/backlog/app/TodayWidgetProvider.kt">
+        <error line="26" column="27" source="standard:function-signature" />
+        <error line="26" column="45" source="standard:function-signature" />
+        <error line="26" column="81" source="standard:function-signature" />
+        <error line="26" column="103" source="standard:function-signature" />
+        <error line="29" column="25" source="standard:multiline-expression-wrapping" />
+        <error line="34" column="34" source="standard:argument-list-wrapping" />
+        <error line="49" column="30" source="standard:multiline-expression-wrapping" />
+        <error line="56" column="58" source="standard:multiline-expression-wrapping" />
+        <error line="56" column="58" source="standard:function-signature" />
+        <error line="59" column="24" source="standard:multiline-expression-wrapping" />
+        <error line="67" column="34" source="standard:multiline-expression-wrapping" />
+    </file>
+    <file name="src/test/kotlin/dev/ossavemu/backlog/app/SnoozeReceiverTest.kt">
+        <error line="8" column="1" source="standard:no-empty-first-line-in-class-body" />
+        <error line="9" column="20" source="standard:function-signature" />
+        <error line="9" column="30" source="standard:function-signature" />
+        <error line="9" column="39" source="standard:function-signature" />
+        <error line="9" column="49" source="standard:multiline-expression-wrapping" />
+        <error line="9" column="49" source="standard:function-signature" />
+        <error line="9" column="57" source="standard:chain-method-continuation" />
+        <error line="9" column="71" source="standard:chain-method-continuation" />
+    </file>
+</baseline>

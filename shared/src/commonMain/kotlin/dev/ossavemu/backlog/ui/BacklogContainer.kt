@@ -79,13 +79,11 @@ interface AlarmHost {
     fun ringTest()
 }
 
-private const val STYLE_KEY = "mail_style_v1"
 private const val NOTIFIED_KEY = "reports_notified_id"
 private const val SEEN_KEY = "reports_seen_id"
 private const val LISTEN_WAIT_SECONDS = 25
 
 /** Decoded images kept in memory: a few galleries plus the one open full screen. */
-private const val IMAGE_CACHE_SIZE = 40
 private const val LISTEN_RETRY_MILLIS = 3_000L
 
 private val PHONE_SEED = listOf(
@@ -159,42 +157,15 @@ class BacklogContainer(driver: SqlDriver, private val kv: KeyValueStore, default
         setNotifiedId = { kv.putAll(mapOf(NOTIFIED_KEY to it.toString())) },
     )
 
-    // ---- Correo: works with the Mac off; keys behind the fingerprint; log synced to the hub later.
-    val mailLog = MailLogStore(db, Dispatchers.IO)
-    val mailVault = MailVault(kv, platformCipher())
+    val mail = MailCoordinator(scope, http, kv, db, audit) { macConfig() }
 
-    /** The keys in memory while Correo is unlocked; null when locked. Never logged. */
-    private var mailKeys: MailSecrets? = null
-    val mailUnlocked = MutableStateFlow(false)
-    private fun keys(): MailSecrets = mailKeys ?: throw TaskSourceException("Correo bloqueado: pon tu huella")
-
-    private val graph = GraphAuth(http, ::keys)
-    private val haiku = HaikuClient(http, ::keys)
-    /** Whether the last mailbox question reached the Mac; null until one is asked. */
-    val macMailbox = MutableStateFlow<Boolean?>(null)
-    private suspend fun askMac(question: String): String = try {
-        MailHubClient(http, macConfig()).ask(question).also { macMailbox.value = true }
-    } catch (e: MacUnavailable) {
-        macMailbox.value = false
-        throw e
-    }
-    private val mailbox = MailboxTools(GraphDirectory(http, graph, ::keys), ::askMac)
-
-    /** The user's writing style as Haiku described it from their sent mail; empty until learned. */
-    val mailStyle = MutableStateFlow(kv.get(STYLE_KEY).orEmpty())
-    val learningStyle = MutableStateFlow(false)
-
-    val mailChat = MailChat(
-        brain = haiku,
-        sender = GraphMailer(http, graph, ::keys),
-        log = mailLog,
-        tools = mailbox,
-        style = { mailStyle.value },
-        audit = MailAudit { action, target, detail, error -> audit.record("MAIL", action, target, detail, error) },
-        from = { keys().from },
-        today = { Clock.System.now().toString().take(10) },
-        onSent = { syncMail() },
-    )
+    val mailLog get() = mail.mailLog
+    val mailVault get() = mail.mailVault
+    val mailUnlocked get() = mail.mailUnlocked
+    val macMailbox get() = mail.macMailbox
+    val mailStyle get() = mail.mailStyle
+    val learningStyle get() = mail.learningStyle
+    val mailChat get() = mail.mailChat
 
     /** Checks whether the Mac answers (finding it again if its address changed), so Correo can say up front if the mailbox is out of reach. */
     suspend fun checkMac() {
@@ -331,96 +302,22 @@ class BacklogContainer(driver: SqlDriver, private val kv: KeyValueStore, default
         return null
     }
 
-    /** After a fingerprint: opens the stored keys. */
-    suspend fun unlockMail() {
-        try {
-            mailKeys = withContext(Dispatchers.Default) { mailVault.read() }
-            mailUnlocked.value = true
-            audit.record("MAIL", "unlock")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            audit.record("MAIL", "unlock", error = e)
-            throw e
-        }
-    }
+    suspend fun unlockMail() = mail.unlockMail()
 
-    /** After a fingerprint: brings the keys from the Mac's Key Vault once and seals them. */
-    suspend fun fetchMailKeys() {
-        try {
-            val keys = MailHubClient(http, macConfig()).credentials()
-            withContext(Dispatchers.Default) { mailVault.store(keys) }
-            mailKeys = keys
-            mailUnlocked.value = true
-            audit.record("MAIL", "keys_fetched")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            audit.record("MAIL", "keys_fetched", error = e)
-            throw e
-        }
-    }
+    suspend fun fetchMailKeys() = mail.fetchMailKeys()
 
-    /**
-     * Reads the last sent emails and has Haiku write the style guide the agent follows. Only the style
-     * is kept (no recipients, no content). Throws when the mailbox cannot be read yet.
-     */
-    suspend fun learnMailStyle() {
-        learningStyle.value = true
-        try {
-            val guide = try {
-                askMac(STYLE_QUESTION).trim()
-            } catch (e: MacUnavailable) {
-                throw TaskSourceException("Para aprender tu estilo el Mac debe estar encendido: ${e.message}", e)
-            }
-            if (guide.isBlank()) throw TaskSourceException("No llegó la guía de estilo")
-            kv.putAll(mapOf(STYLE_KEY to guide))
-            mailStyle.value = guide
-            audit.record("MAIL", "style_learned", detail = "chars=${guide.length}")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            audit.record("MAIL", "style_learned", error = e)
-            throw e
-        } finally {
-            learningStyle.value = false
-        }
-    }
+    suspend fun learnMailStyle() = mail.learnMailStyle()
 
     /** Records a UI action that has no other trace (a copied prompt, a test ring). */
     fun recordAction(action: String, target: String? = null, detail: String? = null) {
         scope.launch { audit.record("APP", action, target, detail) }
     }
 
-    fun lockMail() {
-        if (mailKeys != null) scope.launch { audit.record("MAIL", "lock") }
-        mailKeys = null
-        graph.clear()
-        mailUnlocked.value = false
-    }
+    fun lockMail() = mail.lockMail()
 
-    /** Removes the keys from the phone; Correo needs the Mac again to work. */
-    fun forgetMailKeys() {
-        lockMail()
-        mailVault.forget()
-        scope.launch { mailChat.reset() }
-        kv.putAll(mapOf(STYLE_KEY to ""))
-        mailStyle.value = ""
-        scope.launch { audit.record("MAIL", "keys_forgotten") }
-    }
+    fun forgetMailKeys() = mail.forgetMailKeys()
 
-    /** Pushes sent mail to the hub; when the Mac is off it waits for the next sync. */
-    suspend fun syncMail() {
-        if (!macConfig().isComplete) return
-        try {
-            val n = syncMailLog(mailLog, MailHubClient(http, macConfig()))
-            if (n > 0) audit.record("MAIL", "log_sync", detail = "records=$n")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            audit.record("MAIL", "log_sync", error = e)
-        }
-    }
+    suspend fun syncMail() = mail.syncMail()
 
     /** Crons of the remote Claude session, edited here and applied by the session's poller. */
     val routines = RoutineBoard(scope, { AuditedRoutineApi(RoutineClient(http, macConfig()), audit) })
@@ -466,52 +363,15 @@ class BacklogContainer(driver: SqlDriver, private val kv: KeyValueStore, default
     /** True while something (the Android listener service) keeps the process alive in the background. */
     var keepListening = false
 
-    private val images = LinkedHashMap<String, ImageBitmap>()
-    private val imagesLock = Mutex()
+    private val attachments = AttachmentCache(http, { current }, { settings.load().jira }) { store.refresh(it) }
 
-    /**
-     * An attachment (or its thumbnail) as an image: from a task database ("db:" addresses) or from
-     * Jira with the credentials in Settings. Kept in a small least-recently-used cache; null when
-     * it cannot be shown.
-     */
-    suspend fun image(url: String, maxSide: Int): ImageBitmap? {
-        val key = "$maxSide|$url"
-        imagesLock.withLock {
-            // Least recently used: a hit moves to the end; eviction takes from the front.
-            images.remove(key)?.let { hit -> images[key] = hit; return hit }
-        }
-        val bitmap = try {
-            val bytes = withContext(Dispatchers.IO) {
-                parseDbImageUrl(url)?.let { (kind, id, thumb) -> current.getValue(kind).image(id, thumb).bytes }
-                    ?: JiraSource(http, settings.load().jira).download(url)
-            }
-            withContext(Dispatchers.Default) { decodeImage(bytes, maxSide) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            null
-        } ?: return null
-        imagesLock.withLock {
-            images[key] = bitmap
-            while (images.size > IMAGE_CACHE_SIZE) images.remove(images.keys.first())
-        }
-        return bitmap
-    }
+    suspend fun image(url: String, maxSide: Int) = attachments.image(url, maxSide)
 
-    fun acceptsPhotos(kind: SourceKind): Boolean = current[kind]?.acceptsPhotos == true
+    fun acceptsPhotos(kind: SourceKind): Boolean = attachments.acceptsPhotos(kind)
 
-    /** Compiles and stores a photo on the task, then reloads its source so the gallery shows it. */
-    suspend fun attachPhoto(item: TaskItem, upload: ImageUpload): TaskAttachment {
-        val saved = current.getValue(item.source).attach(item.id, upload)
-        store.refresh(item.source)
-        return saved
-    }
+    suspend fun attachPhoto(item: TaskItem, upload: ImageUpload): TaskAttachment = attachments.attachPhoto(item, upload)
 
-    suspend fun detachPhoto(item: TaskItem, attachment: TaskAttachment) {
-        current.getValue(item.source).detach(item.id, attachment.id)
-        imagesLock.withLock { images.keys.removeAll { it.endsWith(attachment.url) || it.endsWith(attachment.thumbnailUrl.orEmpty()) } }
-        store.refresh(item.source)
-    }
+    suspend fun detachPhoto(item: TaskItem, attachment: TaskAttachment) = attachments.detachPhoto(item, attachment)
 
     /** Alarms the phone fires; [alarmHost] hands them to the OS scheduler. */
     val alarms = AlarmBoard(scope, { AlarmClient(http, macConfig()) })

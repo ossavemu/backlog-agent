@@ -1,0 +1,5 @@
+#!/bin/sh
+# ktlint gate: new format/lint violations block the commit (baseline absorbs old ones).
+# Enable per clone with: git config core.hooksPath .githooks
+set -eu
+exec ./gradlew ktlintCheck --no-configuration-cache -q

@@ -1,6 +1,7 @@
 package dev.ossavemu.backlog.core
 
 import dev.ossavemu.backlog.db.TaskDb
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -107,6 +108,8 @@ class AuditedTaskSource(
     ): T {
         val result = try {
             block()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
             audit.record(src, action, target, failDetail, e)
             throw e
@@ -134,6 +137,8 @@ class AuditedRoutineApi(private val delegate: RoutineApi, private val audit: Aud
     /** Runs [block]; a failure is recorded with its error and rethrown. Success is recorded by the caller. */
     private suspend fun <T> logged(action: String, target: String?, detail: String?, block: suspend () -> T): T = try {
         block()
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Throwable) {
         audit.record("HUB", action, target, detail, e)
         throw e

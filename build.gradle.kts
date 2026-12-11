@@ -1,4 +1,5 @@
 plugins {
+    alias(libs.plugins.ktlint) apply false
     alias(libs.plugins.androidApplication) apply false
     alias(libs.plugins.androidMultiplatformLibrary) apply false
     alias(libs.plugins.composeCompiler) apply false
@@ -18,5 +19,13 @@ subprojects {
         extensions.configure<org.gradle.api.plugins.JavaPluginExtension> {
             toolchain.languageVersion.set(JavaLanguageVersion.of(17))
         }
+    }
+    // Lint Kotlin sources; pre-existing findings live in the baseline so only new
+    // violations fail. Refresh it with ./gradlew ktlintGenerateBaseline.
+    apply(plugin = "org.jlleitschuh.gradle.ktlint")
+    extensions.configure<org.jlleitschuh.gradle.ktlint.KtlintExtension> {
+        ignoreFailures.set(false)
+        outputToConsole.set(true)
+        baseline.set(layout.projectDirectory.file("config/ktlint/baseline.xml"))
     }
 }
