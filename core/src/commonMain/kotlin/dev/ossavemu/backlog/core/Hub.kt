@@ -144,6 +144,15 @@ class PhoneSync(
     }
 }
 
+/**
+ * The hub's tunnel, as the phone learns it on the home Wi-Fi (never through the tunnel itself):
+ * its address, the remote key, and when pairing was last offered from the computer.
+ */
+@Serializable
+data class RemoteInfo(val url: String, val key: String, val offeredAt: Long? = null) {
+    override fun toString() = "RemoteInfo($url, key=***, offeredAt=$offeredAt)"
+}
+
 /** Read-only view of the hub for status screens. */
 class HubClient(private val http: HttpClient, private val config: MacConfig) {
     private val base = config.baseUrl.trimEnd('/')
@@ -151,6 +160,20 @@ class HubClient(private val http: HttpClient, private val config: MacConfig) {
     suspend fun sources(): List<SourceInfo> {
         if (!config.isComplete) throw TaskSourceException("Falta el token del celular en Ajustes, o el Mac no está en tu Wi-Fi")
         return http.get("$base/v1/sources") { bearerAuth(config.token) }.ensureOk("Leer el hub").body()
+    }
+
+    /** The tunnel's address and key; null when the hub has no tunnel up. Only answered on the home network. */
+    suspend fun remote(): RemoteInfo? {
+        if (!config.isComplete) throw TaskSourceException("Falta el token del celular en Ajustes, o el Mac no está en tu Wi-Fi")
+        val response = http.get("$base/v1/remote") { bearerAuth(config.token) }
+        if (response.status == HttpStatusCode.NotFound) return null
+        return response.ensureOk("Leer el túnel").body()
+    }
+
+    /** Marks the pairing offer as handled (accepted or declined). */
+    suspend fun clearRemoteOffer() {
+        if (!config.isComplete) throw TaskSourceException("Falta el token del celular en Ajustes, o el Mac no está en tu Wi-Fi")
+        http.delete("$base/v1/remote/offer") { bearerAuth(config.token) }.ensureOk("Cerrar la oferta del túnel")
     }
 
     /** Deletes every report in the hub (all devices see an empty feed). */

@@ -1,0 +1,2 @@
+-- v3 -> v4: the local "done" status is called Finalizado, like Jira's.
+UPDATE task SET status = 'Finalizado' WHERE status = 'Hecho';

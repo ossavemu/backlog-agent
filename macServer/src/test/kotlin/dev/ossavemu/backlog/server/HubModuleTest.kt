@@ -154,8 +154,8 @@ class HubModuleTest {
 
         val mac: TaskItem = c.send(HttpMethod.Post, "/v1/sources/mac/tasks", AGENT_TOKEN, NewTask("Desde el agente")).body()
         assertEquals("Por hacer", mac.status)
-        val moved: TaskItem = c.send(HttpMethod.Post, "/v1/sources/mac/tasks/${mac.id}/status", AGENT_TOKEN, StatusChange("Hecho")).body()
-        assertEquals("Hecho", moved.status)
+        val moved: TaskItem = c.send(HttpMethod.Post, "/v1/sources/mac/tasks/${mac.id}/status", AGENT_TOKEN, StatusChange("Finalizado")).body()
+        assertEquals("Finalizado", moved.status)
         assertEquals(HttpStatusCode.NoContent, c.send(HttpMethod.Delete, "/v1/sources/mac/tasks/${mac.id}", AGENT_TOKEN).status)
 
         val jira: List<TaskItem> = c.send(HttpMethod.Get, "/v1/sources/jira/tasks", AGENT_TOKEN).body()
@@ -228,12 +228,12 @@ class HubModuleTest {
         val id = phone.list().single().id
 
         // The agent queues a change, then a snapshot arrives that does not include it yet.
-        c.send(HttpMethod.Post, "/v1/sources/phone/tasks/$id/status", AGENT_TOKEN, StatusChange("Hecho"))
+        c.send(HttpMethod.Post, "/v1/sources/phone/tasks/$id/status", AGENT_TOKEN, StatusChange("Finalizado"))
         val stale = phone.list()
         c.send(HttpMethod.Post, "/v1/phone/sync", PHONE_TOKEN, dev.ossavemu.backlog.core.PhoneSyncRequest(emptyList(), stale))
 
         val mirror: List<TaskItem> = c.send(HttpMethod.Get, "/v1/sources/phone/tasks", AGENT_TOKEN).body()
-        assertEquals("Hecho", mirror.single().status)
+        assertEquals("Finalizado", mirror.single().status)
         assertEquals(1, c.send(HttpMethod.Get, "/v1/phone/status", AGENT_TOKEN).body<PhoneStatus>().pendingCommands)
     }
 
@@ -241,7 +241,7 @@ class HubModuleTest {
     fun failedLoginsAndFailedCommandsAreAudited() = testApplication {
         val c = setUp().client
         c.send(HttpMethod.Get, "/v1/sources", "wrong-token")
-        c.send(HttpMethod.Post, "/v1/sources/mac/tasks/does-not-exist/status", AGENT_TOKEN, StatusChange("Hecho"))
+        c.send(HttpMethod.Post, "/v1/sources/mac/tasks/does-not-exist/status", AGENT_TOKEN, StatusChange("Finalizado"))
         val log: List<AuditEntry> = c.send(HttpMethod.Get, "/v1/audit", PHONE_TOKEN).body()
         assertTrue(log.any { it.action == "auth_failed" && it.outcome == "error" })
         assertTrue(log.any { it.actor == AGENT && it.action == "set_status" && it.outcome == "error" })

@@ -7,8 +7,11 @@ import kotlinx.coroutines.withContext
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
-/** Local statuses for the SQLite-backed sources (phone and Mac). */
-val LOCAL_STATUSES = listOf("Por hacer", "En curso", "Hecho")
+/** Local statuses for the SQLite-backed sources (phone and Mac); the last one matches Jira's. */
+val LOCAL_STATUSES = listOf("Por hacer", "En curso", "Finalizado")
+
+/** Older names still accepted from callers (Claude, queued phone commands). */
+private val LEGACY_STATUSES = mapOf("Hecho" to "Finalizado")
 
 /**
  * A task repository backed by SQLite. The phone uses it directly; the Mac
@@ -98,8 +101,9 @@ class SqlTaskSource(
     override suspend fun statuses(id: String): List<String> = LOCAL_STATUSES
 
     override suspend fun setStatus(id: String, status: String): TaskItem = withContext(io) {
-        if (status !in LOCAL_STATUSES) throw TaskSourceException("Estado desconocido: $status")
-        db.taskQueries.updateStatus(status, now(), id)
+        val target = LEGACY_STATUSES[status] ?: status
+        if (target !in LOCAL_STATUSES) throw TaskSourceException("Estado desconocido: $status")
+        db.taskQueries.updateStatus(target, now(), id)
         db.taskQueries.selectById(id).executeAsOneOrNull()?.toItem()
             ?: throw TaskSourceException("No existe la tarea $id")
     }

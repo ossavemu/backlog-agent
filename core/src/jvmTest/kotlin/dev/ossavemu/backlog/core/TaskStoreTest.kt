@@ -67,7 +67,7 @@ class TaskStoreTest {
         advanceUntilIdle()
         src.failNext = true
 
-        store.move(store.rows(SourceKind.MAC).single().item, "Hecho")
+        store.move(store.rows(SourceKind.MAC).single().item, "Finalizado")
         advanceUntilIdle()
         assertEquals("Por hacer", store.rows(SourceKind.MAC).single().item.status)
         assertTrue(assertNotNull(store.state.value.notice).isError)
@@ -146,16 +146,16 @@ class TaskStoreTest {
 
         val hold = CompletableDeferred<Unit>()
         src.gate = hold
-        store.move(item, "Hecho")
+        store.move(item, "Finalizado")
         runCurrent()
         src.gate = null // the refresh's list() answers at once with the old status
         store.refresh(SourceKind.MAC)
         runCurrent()
-        assertEquals("Hecho", store.rows(SourceKind.MAC).single().item.status)
+        assertEquals("Finalizado", store.rows(SourceKind.MAC).single().item.status)
 
         hold.complete(Unit)
         advanceUntilIdle()
-        assertEquals("Hecho" to null, store.rows(SourceKind.MAC).single().let { it.item.status to it.pending })
+        assertEquals("Finalizado" to null, store.rows(SourceKind.MAC).single().let { it.item.status to it.pending })
     }
 
     @Test
@@ -221,7 +221,7 @@ class TaskStoreTest {
 
     @Test
     fun localSourcesListTheirFinishedTasksFromWhatTheyKeep() = runTest {
-        val src = ControlledSource(SourceKind.PHONE, listOf("A", "B")).apply { items[1] = items[1].copy(status = "Hecho") }
+        val src = ControlledSource(SourceKind.PHONE, listOf("A", "B")).apply { items[1] = items[1].copy(status = "Finalizado") }
         assertEquals(listOf("B"), src.listDone().map { it.title })
     }
 

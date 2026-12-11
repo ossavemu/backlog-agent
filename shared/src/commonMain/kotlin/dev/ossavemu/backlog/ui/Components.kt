@@ -329,7 +329,7 @@ fun Stage.label() = when (this) {
     Stage.TODO -> "Por hacer"
     Stage.DOING -> "En curso"
     Stage.REVIEW -> "En revisión"
-    Stage.DONE -> "Hecho"
+    Stage.DONE -> "Finalizado"
 }
 
 /** Text color for a status word, so "En revisión" reads differently from "En curso" at a glance. */

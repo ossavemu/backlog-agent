@@ -8,7 +8,12 @@ import dev.ossavemu.backlog.core.SqlTaskSource
 import dev.ossavemu.backlog.db.TaskDb
 import dev.ossavemu.backlog.hub.HubDb
 import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
+import io.ktor.client.request.post
+import io.ktor.client.statement.bodyAsText
+import dev.ossavemu.backlog.core.AppJson
+import dev.ossavemu.backlog.core.RemoteInfo
 import io.ktor.client.request.header
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.testing.testApplication
@@ -17,10 +22,13 @@ import java.util.Properties
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 private const val TOKEN = "phone-token-0123456789abcdef"
 private const val KEY = "remote-key-0123456789abcdef"
+private const val AGENT_TOKEN = "agent-token-0123456789abcdef"
 
 /** The tunnel listener: the internet must bring the remote key as well as a caller's token. */
 class RemoteAccessTest {
@@ -31,7 +39,7 @@ class RemoteAccessTest {
             jira = null,
             hubDb = HubDb(JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties(), HubDb.Schema)),
             audit = AuditLog(taskDb, "hub", Dispatchers.IO),
-            callers = listOf(Caller(PHONE_APP, TOKEN)),
+            callers = listOf(Caller(PHONE_APP, TOKEN), Caller(AGENT, AGENT_TOKEN)),
             io = Dispatchers.IO,
         )
     }
@@ -94,6 +102,42 @@ class RemoteAccessTest {
         assertFalse(gate.blocked("a"), "the block ends")
         assertTrue(gate.keyOk(KEY))
         assertFalse(gate.keyOk(null))
+    }
+
+    @Test
+    fun theComputerOffersPairingAndThePhoneReadsTheLinkAtHome() = testApplication {
+        val h = hub()
+        application { hubModule(h) }
+        assertEquals(HttpStatusCode.NotFound, client.get("/v1/remote") { bearerAuth(TOKEN) }.status, "no tunnel yet")
+        assertEquals(HttpStatusCode.Conflict, client.post("/v1/remote/offer") { bearerAuth(AGENT_TOKEN) }.status)
+
+        h.remote.value = RemoteLink("https://x.trycloudflare.com", KEY)
+        val before = h.changes.value
+        assertEquals(HttpStatusCode.NoContent, client.post("/v1/remote/offer") { bearerAuth(AGENT_TOKEN) }.status)
+        assertTrue(h.changes.value > before, "the phone is woken up")
+
+        assertEquals(HttpStatusCode.Forbidden, client.get("/v1/remote") { bearerAuth(AGENT_TOKEN) }.status, "only the phone reads the key")
+        val info = AppJson.decodeFromString(RemoteInfo.serializer(), client.get("/v1/remote") { bearerAuth(TOKEN) }.bodyAsText())
+        assertEquals("https://x.trycloudflare.com", info.url)
+        assertEquals(KEY, info.key)
+        assertNotNull(info.offeredAt)
+
+        assertEquals(HttpStatusCode.NoContent, client.delete("/v1/remote/offer") { bearerAuth(TOKEN) }.status)
+        assertNull(h.remoteOffer.value)
+    }
+
+    @Test
+    fun theTunnelNeverHandsOutItsOwnKey() = testApplication {
+        val h = hub().apply { remote.value = RemoteLink("https://x.trycloudflare.com", KEY) }
+        application {
+            remoteGate(RemoteGate(KEY), h.audit)
+            hubModule(h, lan = false)
+        }
+        val r = client.get("/v1/remote") {
+            bearerAuth(TOKEN)
+            header(REMOTE_KEY_HEADER, KEY)
+        }
+        assertEquals(HttpStatusCode.NotFound, r.status)
     }
 
     @Test

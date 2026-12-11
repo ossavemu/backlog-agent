@@ -27,6 +27,8 @@ class BacklogApp : Application() {
         ).also { c ->
             val notifier = ReportNotifier(this).apply { ensureChannel() }
             c.notifier = notifier::post
+            val pair = PairNotifier(this).apply { ensureChannel() }
+            c.pairNotifier = pair::post
             AlarmNotifier(this).ensureChannels()
             c.alarmHost = alarmScheduler
         }

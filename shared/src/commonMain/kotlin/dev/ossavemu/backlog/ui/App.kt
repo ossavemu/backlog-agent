@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -158,6 +159,15 @@ fun App(container: BacklogContainer) {
             }
         }
         if (settingsOpen) SettingsSheet(container, onDismiss = { settingsOpen = false })
+        // The computer offered to connect this phone away from home: one yes, nothing to copy.
+        val offer by container.remoteOffer.collectAsState()
+        if (offer != null) {
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            RemoteOfferDialog(
+                onYes = { scope.launch { container.acceptRemoteOffer() } },
+                onNo = { scope.launch { container.declineRemoteOffer() } },
+            )
+        }
         if (auditOpen) AuditSheet(container.audit, onDismiss = { auditOpen = false })
       }
     }

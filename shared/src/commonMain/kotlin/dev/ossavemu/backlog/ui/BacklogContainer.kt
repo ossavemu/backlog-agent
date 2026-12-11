@@ -11,6 +11,7 @@ import dev.ossavemu.backlog.core.GraphDirectory
 import dev.ossavemu.backlog.core.MacUnavailable
 import dev.ossavemu.backlog.core.MacLocator
 import dev.ossavemu.backlog.core.MacConfig
+import dev.ossavemu.backlog.core.RemoteInfo
 import dev.ossavemu.backlog.core.REMOTE_KEY_HEADER
 import dev.ossavemu.backlog.core.parsePairingLink
 import io.ktor.client.plugins.HttpSend
@@ -237,6 +238,70 @@ class BacklogContainer(driver: SqlDriver, private val kv: KeyValueStore, default
         audit.record("APP", "mac_relocated", detail = "the Mac answered at a new address")
         store.refreshAll()
         true
+    }
+
+    /** A pairing offer from the computer, waiting for the user's yes or no. */
+    val remoteOffer = MutableStateFlow<RemoteInfo?>(null)
+
+    /** Set by the platform to show the pairing offer as a system notification. */
+    var pairNotifier: (() -> Unit)? = null
+
+    /**
+     * On the home Wi-Fi only: keeps the paired tunnel's address current (it changes whenever the
+     * tunnel restarts) and surfaces a pairing offer made from the computer.
+     */
+    private suspend fun checkRemote() {
+        if (away) return
+        val s = settings.load()
+        if (!s.mac.isComplete) return
+        val info = try {
+            HubClient(http, s.mac).remote()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        } ?: return
+        if (s.remoteOn && s.remoteKey == info.key && s.remoteUrl != info.url) {
+            settings.save(s.copy(remoteUrl = info.url))
+            audit.record("APP", "remote_url_updated")
+        }
+        val offered = info.offeredAt ?: return
+        val handled = kv.get(OFFER_HANDLED_KEY)?.toLongOrNull() ?: 0L
+        if (offered > handled && remoteOffer.value?.offeredAt != offered) {
+            remoteOffer.value = info
+            audit.record("APP", "remote_offer_received")
+            if (!foreground) pairNotifier?.invoke()
+        }
+    }
+
+    /**
+     * The user said yes: saves the tunnel the hub handed over on the home Wi-Fi and switches
+     * "Fuera de casa" on. Nothing to copy.
+     */
+    suspend fun acceptRemoteOffer() {
+        val info = remoteOffer.value ?: return
+        val s = settings.load()
+        settings.save(s.copy(remoteOn = true, remoteUrl = info.url, remoteKey = info.key))
+        audit.record("APP", "remote_pair", detail = "paired from the computer's offer")
+        finishRemoteOffer(info)
+    }
+
+    suspend fun declineRemoteOffer() {
+        val info = remoteOffer.value ?: return
+        audit.record("APP", "remote_offer_declined")
+        finishRemoteOffer(info)
+    }
+
+    private suspend fun finishRemoteOffer(info: RemoteInfo) {
+        kv.putAll(mapOf(OFFER_HANDLED_KEY to (info.offeredAt ?: 0L).toString()))
+        remoteOffer.value = null
+        try {
+            HubClient(http, settings.load().mac).clearRemoteOffer()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            audit.record("APP", "remote_offer_clear", error = e)
+        }
     }
 
     /** Switches between the Wi-Fi and the tunnel; rebuilds the sources only when the route changes. */
@@ -527,6 +592,7 @@ class BacklogContainer(driver: SqlDriver, private val kv: KeyValueStore, default
     /** Pulls what changed: reports (and notifies), routines, and alarms (and schedules them). */
     suspend fun syncAll() {
         ensureMac()
+        checkRemote()
         checkReports()
         routines.refresh()
         syncAlarms()
@@ -601,3 +667,6 @@ class BacklogContainer(driver: SqlDriver, private val kv: KeyValueStore, default
 
 /** After a search that found nothing, the next one waits this long (each one probes the whole network). */
 private const val MAC_SEARCH_PAUSE_MILLIS = 60_000L
+
+/** The last pairing offer the user answered, so it is not asked again. */
+private const val OFFER_HANDLED_KEY = "remote_offer_handled"

@@ -44,8 +44,8 @@ MAC_SERVER_PORT=8790 ./gradlew :macServer:run   # JDK 21; creates the agent toke
 | Path key | What it is | Statuses |
 |---|---|---|
 | `jira` | Team Jira Cloud project (everyone sees changes) | depend on the workflow: read `/statuses` first |
-| `mac` | SQLite on this Mac | Por hacer, En curso, Hecho |
-| `phone` | SQLite on the phone; your writes queue in the hub and apply when the phone syncs | Por hacer, En curso, Hecho |
+| `mac` | SQLite on this Mac | Por hacer, En curso, Finalizado |
+| `phone` | SQLite on the phone; your writes queue in the hub and apply when the phone syncs | Por hacer, En curso, Finalizado |
 
 ## Endpoints (all need `Authorization: Bearer $TOKEN`)
 
@@ -73,6 +73,7 @@ GET    /v1/alarms                                 the phone's alarm queue, soone
 POST   /v1/alarms                                 see "Alarms" below
 DELETE /v1/alarms/{id}                            remove one alarm
 DELETE /v1/alarms                                 empty the queue (ask first)
+POST   /v1/remote/offer                           offer to connect the phone away from home (see below)
 ```
 
 ## Tag protocol
@@ -210,6 +211,20 @@ characters, body at most 1000. `"ring": false` gives a notification without the 
 alarm leaves the queue once it rings; a recurring one stays until deleted. The phone usually gets a new
 alarm within a second; if it is offline it rings late (up to 10 minutes) or not at all. Use alarms for what
 must interrupt the user, and reports for progress.
+
+## Connect the phone away from home
+
+When the hub runs with its Cloudflare tunnel (`HUB_TUNNEL=on`) and the user asks to connect the phone
+away from home ("conecta el celular", "empareja el túnel"), offer it; nothing has to be copied:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' -X POST -H "Authorization: Bearer $TOKEN" "$HUB/v1/remote/offer"
+```
+
+`204`: the phone shows "Conectar fuera de casa" (a notification, or a question if the app is open) and,
+when the user accepts, takes the tunnel's address and key from the hub over the home Wi-Fi. The phone must
+be on the same Wi-Fi to receive it. `409`: the tunnel is off. Never read or print the key yourself; once
+paired, the phone follows the tunnel's new address on its own whenever it is home.
 
 ## Working a task pasted from the app
 

@@ -69,10 +69,13 @@ fun main() {
         val linkFile = File(dataDir, "remote-link")
         embeddedServer(CIO, port = tunnelPort, host = "127.0.0.1") {
             remoteGate(gate, hub.audit)
-            hubModule(hub)
+            hubModule(hub, lan = false)
         }.start(wait = false)
         QuickTunnel(tunnelPort) { url ->
             writePrivate(linkFile, pairingLink(url, key))
+            // A paired phone on the home Wi-Fi picks up the new address on its next sync.
+            hub.remote.value = RemoteLink(url, key)
+            hub.bump()
             println("Tunnel up at a new address; pairing link saved to ${linkFile.absolutePath} (value never printed)")
         }.start()
         println("Tunnel listener on 127.0.0.1:$tunnelPort")

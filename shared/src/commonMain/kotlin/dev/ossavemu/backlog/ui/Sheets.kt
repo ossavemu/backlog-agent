@@ -523,6 +523,35 @@ private fun RemoteSection(s: AppSettings, container: BacklogContainer, onToggle:
     problem?.let { Text(it, style = Type.footnote, color = p.destructive, modifier = Modifier.padding(horizontal = 32.dp, vertical = 6.dp)) }
 }
 
+/** Asks once whether to connect this phone through the computer's Cloudflare tunnel. */
+@Composable
+fun RemoteOfferDialog(onYes: () -> Unit, onNo: () -> Unit) {
+    val p = LocalPalette.current
+    AlertDialog(
+        onDismissRequest = onNo,
+        containerColor = p.elevated,
+        title = { Text("¿Conectar fuera de casa?", style = Type.headline, color = p.label) },
+        text = {
+            Text(
+                "Tu computador ofrece un túnel de Cloudflare para usar la app cuando no estés en tu Wi-Fi. En casa se sigue usando el Wi-Fi.",
+                style = Type.subhead, color = p.label2,
+            )
+        },
+        confirmButton = {
+            Text(
+                "Conectar", style = Type.headline, color = p.accentText,
+                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onYes).padding(horizontal = 12.dp, vertical = 10.dp),
+            )
+        },
+        dismissButton = {
+            Text(
+                "Ahora no", style = Type.body, color = p.label2,
+                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onNo).padding(horizontal = 12.dp, vertical = 10.dp),
+            )
+        },
+    )
+}
+
 @Composable
 fun AuditSheet(audit: AuditLog, onDismiss: () -> Unit) {
     val p = LocalPalette.current

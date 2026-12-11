@@ -37,6 +37,7 @@ import dev.ossavemu.backlog.hub.HubDb
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
+import dev.ossavemu.backlog.core.RemoteInfo
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.install
 import io.ktor.server.auth.Authentication
@@ -95,10 +96,25 @@ class Hub(
      */
     val changes = MutableStateFlow(System.currentTimeMillis())
 
+    /** The Cloudflare tunnel, once it is up: its address and the remote key. */
+    val remote = MutableStateFlow<RemoteLink?>(null)
+
+    /** When pairing the phone through the tunnel was last offered; null once the phone handled it. */
+    val remoteOffer = MutableStateFlow<Long?>(null)
+
     fun bump() = changes.update { maxOf(it + 1, System.currentTimeMillis()) }
 }
 
-fun Application.hubModule(hub: Hub) {
+/** The tunnel's address and key. Never printed. */
+class RemoteLink(val url: String, val key: String) {
+    override fun toString() = "RemoteLink($url, key=***)"
+}
+
+/**
+ * Everything the hub serves. [lan] is false on the tunnel listener: the routes that hand out the
+ * tunnel's key exist only on the home network.
+ */
+fun Application.hubModule(hub: Hub, lan: Boolean = true) {
     install(ContentNegotiation) { json(AppJson) }
     install(StatusPages) {
         exception<TaskSourceException> { call, e -> call.respondText(e.message.orEmpty(), status = HttpStatusCode.BadRequest) }
@@ -209,11 +225,37 @@ fun Application.hubModule(hub: Hub) {
                         call.respond(HttpStatusCode.NoContent)
                     }
                 }
+                if (lan) route("/remote") { remoteRoutes(hub) }
                 get("/audit") {
                     call.respond(hub.audit.latest(call.request.queryParameters["limit"]?.toLongOrNull()?.coerceIn(1, 1000) ?: 200))
                 }
             }
         }
+    }
+}
+
+/**
+ * Pairing the phone through the tunnel without copying anything: the computer (Claude, or the
+ * user) offers it, the phone sees the change, asks the user, and reads the address and key here.
+ */
+private fun Route.remoteRoutes(hub: Hub) {
+    get {
+        call.requireCaller(PHONE_APP)
+        val link = hub.remote.value ?: return@get call.respondText("El túnel está apagado", status = HttpStatusCode.NotFound)
+        call.respond(RemoteInfo(link.url, link.key, hub.remoteOffer.value))
+    }
+    post("/offer") {
+        if (hub.remote.value == null) return@post call.respondText("El túnel está apagado (HUB_TUNNEL=on)", status = HttpStatusCode.Conflict)
+        hub.remoteOffer.value = System.currentTimeMillis()
+        hub.audit.asActor(call.caller()).record("HUB", "remote_offer")
+        hub.bump()
+        call.respond(HttpStatusCode.NoContent)
+    }
+    delete("/offer") {
+        call.requireCaller(PHONE_APP)
+        hub.remoteOffer.value = null
+        hub.audit.asActor(call.caller()).record("HUB", "remote_offer_handled")
+        call.respond(HttpStatusCode.NoContent)
     }
 }
 
